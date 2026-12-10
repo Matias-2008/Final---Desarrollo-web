@@ -547,7 +547,7 @@ except Exception:
 # ---------- AJUSTES ----------
 PUERTO = &quot;COM3&quot;                    # puerto del Arduino (Administrador de dispositivos)
 BAUDIOS = 9600
-DB_HOST = &quot;100.123.239.28&quot;         # MariaDB remota por Tailscale (principal)
+DB_HOST = &quot;********&quot;         # MariaDB remota por Tailscale (principal)
 DB_PORT = 3306
 DB_NAME = &quot;proyecto_acceso&quot;
 DB_USER = &quot;puente&quot;
@@ -826,7 +826,7 @@ if errorlevel 1 (
 )
 
 REM ==== Aviso si no se alcanza la BD remota por Tailscale ====
-ping -n 1 -w 1000 100.123.239.28 &gt;NUL
+ping -n 1 -w 1000 ******** &gt;NUL
 if errorlevel 1 (
     echo [AVISO] No se alcanza la BD remota. Se usara el respaldo local 127.0.0.1.
 )
@@ -852,7 +852,7 @@ echo.
 endlocal
 </code></pre></section><section class='file-panel' id='panel-5'><div class='file-head'><div class='name'>index.php (panel local)</div><button class='copy' data-target='panel-5'>Copiar</button></div><pre><code>﻿&lt;?php
 // Base de datos remota MariaDB (principal) con respaldo local
-$host = &#x27;100.123.239.28&#x27;;
+$host = &#x27;********&#x27;;
 $db   = &#x27;proyecto_acceso&#x27;;
 $user = &#x27;puente&#x27;;
 $pass = &#x27;********&#x27;;
@@ -2025,7 +2025,7 @@ if ($conn &amp;&amp; empty($error_db)) {
 header(&#x27;Content-Type: application/json; charset=utf-8&#x27;);
 header(&#x27;Cache-Control: no-store, no-cache, must-revalidate, max-age=0&#x27;);
 
-$host = &#x27;100.123.239.28&#x27;;
+$host = &#x27;********&#x27;;
 $db   = &#x27;proyecto_acceso&#x27;;
 $user = &#x27;puente&#x27;;
 $pass = &#x27;********&#x27;;
@@ -3391,14 +3391,14 @@ $pass = &#x27;********&#x27;;
 // Clave compartida para que solo tu puente pueda enviar lecturas a la nube.
 define(&#x27;NUBE_TOKEN&#x27;, &#x27;************************&#x27;);
 </code></pre></section><section class='file-panel' id='panel-11'><div class='file-head'><div class='name'>config.php.example</div><button class='copy' data-target='panel-11'>Copiar</button></div><pre><code>&lt;?php
-$host = &#x27;100.123.239.28&#x27;;
+$host = &#x27;********&#x27;;
 $db   = &#x27;proyecto_acceso&#x27;;
 $user = &#x27;puente&#x27;;
 $pass = &#x27;CAMBIAR_CLAVE&#x27;;
 </code></pre></section><section class='file-panel' id='panel-12'><div class='file-head'><div class='name'>setup.sh</div><button class='copy' data-target='panel-12'>Copiar</button></div><pre><code>#!/usr/bin/env bash
 set -euo pipefail
 
-RFID_DB_HOST=&quot;${RFID_DB_HOST:-100.123.239.28}&quot;
+RFID_DB_HOST=&quot;${RFID_DB_HOST:-********}&quot;
 RFID_DB_NAME=&quot;${RFID_DB_NAME:-proyecto_acceso}&quot;
 RFID_DB_USER=&quot;${RFID_DB_USER:-puente}&quot;
 : &quot;${RFID_DB_PASS:?Exporta RFID_DB_PASS con la contraseña de la base de datos}&quot;
@@ -3579,7 +3579,7 @@ No abrir el Monitor Serie mientras corre puente_servidor.py: el puerto COM3 qued
 ----------------------------------
 Script: puente_servidor.py
 Puerto serie: COM3 @ 9600
-BD principal: proyecto_acceso en 100.123.239.28:3306 (MariaDB remota por Tailscale)
+BD principal: proyecto_acceso en ********:3306 (MariaDB remota por Tailscale)
   Usuario: puente
   Clave:   ********
 Respaldo automatico: 127.0.0.1:3306 (MySQL local de Laragon, root sin clave) si el remoto falla
@@ -3591,7 +3591,7 @@ Dependencias: pip install pyserial mysql-connector-python
 3) WEB (PHP)
 ------------
 index.php y api_accesos.php:
-  host 100.123.239.28 | db proyecto_acceso | usuario puente | clave ********
+  host ******** | db proyecto_acceso | usuario puente | clave ********
   respaldo: 127.0.0.1 | root | sin clave
 Servida por Laragon/Apache en el puerto 80.
 C:\laragon\www\rfid es un junction a esta carpeta.
