@@ -722,6 +722,84 @@ if ($conn && empty($error_db)) {
             .stat-value { font-size: .9rem; }
         }
         @keyframes destello { 0% { background-color: rgba(57,255,20,.38); } 100% { background-color: rgba(57,255,20,.16); } }
+        /* Seccion codigo */
+        .seccion-codigo { margin: 3rem auto 0; padding: 0 1rem; max-width: 1320px; }
+        .seccion-codigo-inner {
+            position: relative;
+            overflow: hidden;
+            text-align: center;
+            padding: 3rem 1.5rem;
+            border: 1px solid var(--line);
+            border-radius: 18px;
+            background:
+                radial-gradient(120% 140% at 50% 0%, rgba(0,229,255,.12), transparent 60%),
+                linear-gradient(160deg, rgba(11,22,32,.95), rgba(5,10,15,.95));
+            box-shadow: 0 0 0 1px rgba(0,229,255,.05), 0 20px 60px rgba(0,0,0,.55);
+            animation: aparecer-codigo .7s ease both;
+        }
+        .seccion-codigo-inner::before {
+            content: "";
+            position: absolute;
+            inset: -40% -10% auto;
+            height: 160%;
+            background: conic-gradient(from 0deg, transparent, rgba(0,229,255,.10), transparent 40%);
+            animation: girar-codigo 12s linear infinite;
+            pointer-events: none;
+        }
+        @keyframes girar-codigo { to { transform: rotate(360deg); } }
+        @keyframes aparecer-codigo { from { opacity: 0; transform: translateY(18px); } to { opacity: 1; transform: translateY(0); } }
+        .codigo-tag {
+            position: relative;
+            display: inline-block;
+            font-size: .74rem;
+            letter-spacing: .28em;
+            text-transform: uppercase;
+            color: var(--green);
+            border: 1px solid rgba(57,255,20,.35);
+            border-radius: 999px;
+            padding: .35rem .9rem;
+            margin-bottom: 1.1rem;
+            background: rgba(57,255,20,.06);
+        }
+        .seccion-codigo h2 {
+            position: relative;
+            margin: 0 0 .8rem;
+            font-size: clamp(1.5rem, 4vw, 2.3rem);
+            color: var(--text);
+            letter-spacing: .02em;
+        }
+        .seccion-codigo h2 span { color: var(--cyan); }
+        .seccion-codigo p {
+            position: relative;
+            max-width: 680px;
+            margin: 0 auto 1.8rem;
+            color: var(--muted);
+            font-size: 1.02rem;
+            line-height: 1.75;
+        }
+        .btn-codigo {
+            position: relative;
+            display: inline-flex;
+            align-items: center;
+            gap: .6rem;
+            padding: .9rem 1.8rem;
+            border-radius: 999px;
+            font-weight: 700;
+            letter-spacing: .04em;
+            color: #031014;
+            text-decoration: none;
+            background: linear-gradient(120deg, var(--cyan), var(--green));
+            box-shadow: 0 12px 30px rgba(0,229,255,.28);
+            transition: transform .25s ease, box-shadow .25s ease, filter .25s ease;
+        }
+        .btn-codigo:hover {
+            transform: translateY(-3px);
+            box-shadow: 0 18px 42px rgba(57,255,20,.35);
+            filter: brightness(1.06);
+            color: #031014;
+        }
+        .btn-codigo span { transition: transform .25s ease; }
+        .btn-codigo:hover span { transform: translateX(5px); }
     </style>
 </head>
 <body>
@@ -965,6 +1043,14 @@ if ($conn && empty($error_db)) {
         setInterval(actualizar, 1500);
     })();
     </script>
+    <section id="seccion-codigo" class="seccion-codigo">
+        <div class="seccion-codigo-inner">
+            <span class="codigo-tag">Código abierto</span>
+            <h2>¿Quieres ver <span>cómo está hecho</span>?</h2>
+            <p>Explora todo el código del proyecto en un solo lugar: Arduino, Python, PHP, la base de datos y el despliegue en la nube.</p>
+            <a class="btn-codigo" href="codigo.html">Ver el código del proyecto <span aria-hidden="true">→</span></a>
+        </div>
+    </section>
     <footer id="pie-sitio">
         <div class="footer-inner">
             <div class="footer-hero">
