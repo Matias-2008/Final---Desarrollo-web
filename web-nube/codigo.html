@@ -1,0 +1,3492 @@
+<!DOCTYPE html><html lang='es'><head><meta charset='utf-8'><meta name='viewport' content='width=device-width, initial-scale=1'><title>Codigo del Proyecto RFID - SIS-ACCESS</title><style>
+:root{--bg:#050a0f;--panel:#0b1620;--line:rgba(0,229,255,.18);--cyan:#00e5ff;--green:#39ff14;--text:#e8fbff;--muted:#6f8b98;--amber:#ffb000;}
+*{box-sizing:border-box;}
+html,body{margin:0;height:100%;}
+body{background:var(--bg);color:var(--text);font-family:Consolas,'Courier New',monospace;display:flex;flex-direction:column;height:100vh;overflow:hidden;}
+header.top{padding:1rem 1.5rem;border-bottom:1px solid var(--line);background:linear-gradient(90deg,rgba(0,229,255,.08),transparent);}
+header.top h1{margin:0;font-size:1.3rem;letter-spacing:.12em;color:var(--cyan);}
+header.top .sub{color:var(--muted);font-size:.8rem;margin-top:.3rem;}
+header.top .note{color:var(--amber);font-size:.74rem;margin-top:.4rem;}
+.layout{display:flex;flex:1;min-height:0;}
+aside{width:300px;flex:0 0 300px;border-right:1px solid var(--line);overflow:auto;padding:.8rem;background:var(--panel);}
+aside .group{font-size:.66rem;letter-spacing:.14em;text-transform:uppercase;color:var(--green);margin:1rem .4rem .4rem;}
+aside .group:first-child{margin-top:.2rem;}
+.file-link{display:block;width:100%;text-align:left;background:transparent;border:1px solid transparent;color:var(--text);font-family:inherit;font-size:.82rem;padding:.5rem .6rem;border-radius:8px;cursor:pointer;transition:.2s;}
+.file-link:hover{background:rgba(0,229,255,.07);border-color:var(--line);}
+.file-link.active{background:rgba(0,229,255,.12);border-color:var(--cyan);color:var(--cyan);}
+main{flex:1;min-width:0;overflow:auto;padding:1rem 1.5rem;}
+.file-panel{display:none;}
+.file-panel.active{display:block;animation:fade .3s ease;}
+@keyframes fade{from{opacity:0;transform:translateY(6px);}to{opacity:1;transform:none;}}
+.file-head{display:flex;justify-content:space-between;align-items:center;gap:1rem;margin-bottom:.6rem;}
+.file-head .name{color:var(--cyan);font-size:.95rem;letter-spacing:.05em;}
+.file-head .name span{color:var(--muted);font-size:.74rem;margin-left:.6rem;}
+button.copy{background:rgba(57,255,20,.08);border:1px solid rgba(57,255,20,.4);color:var(--green);font-family:inherit;font-size:.75rem;padding:.4rem .8rem;border-radius:8px;cursor:pointer;transition:.2s;white-space:nowrap;}
+button.copy:hover{background:rgba(57,255,20,.2);}
+pre{background:#071119;border:1px solid var(--line);border-radius:10px;padding:1rem;overflow:auto;font-size:.8rem;line-height:1.55;margin:0;white-space:pre;}
+code{color:#c9f7ff;font-family:inherit;}
+@media(max-width:760px){.layout{flex-direction:column;}aside{width:auto;flex:none;max-height:34vh;border-right:none;border-bottom:1px solid var(--line);}}
+</style></head><body><header class='top'><h1>SIS-ACCESS &middot; Codigo del Proyecto RFID</h1><div class='sub'>Control de acceso con Arduino UNO + RC522 &middot; PHP &middot; MariaDB &middot; Python &middot; InfinityFree</div><div class='sub'>Integrantes: Matias Manuel Guerrero Acuna &middot; Gonzalo Fernando Barrientos Lopez</div><div class='note'>Nota: por seguridad se ocultaron solo la contrasena de la base de datos y el token. El resto del codigo se muestra completo.</div></header><div class='layout'><aside><div class='group'>Arduino</div><button class='file-link' data-target='panel-0'>lector_rfid_servidor.ino</button><button class='file-link' data-target='panel-1'>lector_rfid_serial.ino</button><div class='group'>Python</div><button class='file-link' data-target='panel-2'>puente_servidor.py</button><div class='group'>Scripts</div><button class='file-link' data-target='panel-3'>iniciar_sistema.bat</button><button class='file-link' data-target='panel-4'>detener_sistema.bat</button><div class='group'>Web local</div><button class='file-link' data-target='panel-5'>index.php (panel local)</button><button class='file-link' data-target='panel-6'>api_accesos.php (local)</button><div class='group'>Web nube</div><button class='file-link' data-target='panel-7'>index.php (nube)</button><button class='file-link' data-target='panel-8'>api_accesos.php (nube)</button><button class='file-link' data-target='panel-9'>registrar.php</button><button class='file-link' data-target='panel-10'>config.php (claves ocultas)</button><button class='file-link' data-target='panel-11'>config.php.example</button><button class='file-link' data-target='panel-12'>setup.sh</button><div class='group'>Base de datos</div><button class='file-link' data-target='panel-13'>rfid_base_de_datos.sql</button><div class='group'>Documentación</div><button class='file-link' data-target='panel-14'>CONFIGURACION.txt</button></aside><main><section class='file-panel' id='panel-0'><div class='file-head'><div class='name'>lector_rfid_servidor.ino</div><button class='copy' data-target='panel-0'>Copiar</button></div><pre><code>#include &lt;SPI.h&gt;
+#include &lt;MFRC522.h&gt;
+#include &lt;Servo.h&gt;
+#include &lt;Wire.h&gt;
+#include &lt;LiquidCrystal_I2C.h&gt;
+
+#define SS_PIN 10
+#define RST_PIN 9
+
+const int PIN_LED_VERDE = 4;
+const int PIN_LED_ROJO = 5;
+const int PIN_SERVO = 6;
+const int PIN_BUZZER = 7;
+
+const char* UID_APROBADOS[] = {&quot;8A6BEE8B&quot;};
+const int NUM_APROBADOS = sizeof(UID_APROBADOS) / sizeof(UID_APROBADOS[0]);
+
+const MFRC522::PCD_RxGain GANANCIA_RX = MFRC522::RxGain_avg;
+const int ANGULO_CERRADO = 80;
+const int ANGULO_ABIERTO = 160;
+const bool INVERTIR_SERVO = false;
+const int PASO_SERVO = 1;
+const unsigned long RETARDO_SERVO_MIN = 16;
+const unsigned long RETARDO_SERVO_MAX = 48;
+
+int anguloFisico(int angulo) {
+  return INVERTIR_SERVO ? (180 - angulo) : angulo;
+}
+const unsigned long TIEMPO_ABIERTO = 3000;
+const unsigned long PAUSA_MISMA_TARJETA = 2500;
+const unsigned long ESPERA_RESPUESTA = 2500;
+
+MFRC522 lector(SS_PIN, RST_PIN);
+LiquidCrystal_I2C* lcd = nullptr;
+Servo puerta;
+
+String ultimoUid = &quot;&quot;;
+String comandoSerial = &quot;&quot;;
+unsigned long ultimaLectura = 0;
+unsigned long ultimoResultado = 0;
+bool mostrandoResultado = false;
+bool puertaAbierta = false;
+int contador = 0;
+
+void iniciarPantalla() {
+  Wire.begin();
+  const uint8_t candidatas[] = {0x27, 0x3F, 0x26, 0x20, 0x38};
+  uint8_t direccion = 0;
+  for (uint8_t i = 0; i &lt; sizeof(candidatas); i++) {
+    Wire.beginTransmission(candidatas[i]);
+    if (Wire.endTransmission() == 0) {
+      direccion = candidatas[i];
+      break;
+    }
+  }
+  if (direccion == 0) {
+    Serial.println(F(&quot;# AVISO: no se encontro la pantalla. Revise SDA (A4), SCL (A5), VCC y GND&quot;));
+    direccion = 0x27;
+  } else {
+    Serial.print(F(&quot;# Pantalla encontrada en 0x&quot;));
+    Serial.println(direccion, HEX);
+  }
+  lcd = new LiquidCrystal_I2C(direccion, 16, 2);
+  lcd-&gt;init();
+  lcd-&gt;backlight();
+}
+
+void mostrar(const String&amp; linea1, const String&amp; linea2 = &quot;&quot;) {
+  if (lcd == nullptr) return;
+  lcd-&gt;clear();
+  lcd-&gt;setCursor(0, 0);
+  lcd-&gt;print(linea1.substring(0, 16));
+  lcd-&gt;setCursor(0, 1);
+  lcd-&gt;print(linea2.substring(0, 16));
+}
+
+String limitarTexto(const String&amp; texto, int maximo) {
+  if (texto.length() &lt;= maximo) return texto;
+  return texto.substring(0, maximo);
+}
+
+void pantallaEspera() {
+  mostrar(&quot;Esperando&quot;, &quot;tarjeta...&quot;);
+}
+
+void reiniciarPantalla() {
+  if (lcd == nullptr) return;
+  lcd-&gt;init();
+  delay(50);
+  lcd-&gt;backlight();
+  delay(50);
+}
+
+void mostrarResultado(const String&amp; titulo, const String&amp; mensaje) {
+  reiniciarPantalla();
+  mostrar(titulo, mensaje);
+  delay(80);
+  mostrar(titulo, mensaje);
+  ultimoResultado = millis();
+  mostrandoResultado = true;
+}
+
+void pitido(int ms) {
+  digitalWrite(PIN_BUZZER, HIGH);
+  delay(ms);
+  digitalWrite(PIN_BUZZER, LOW);
+}
+
+unsigned long retardoSuave(int angulo, int desde, int hasta) {
+  int total = hasta - desde;
+  if (total &lt; 0) total = -total;
+  int recorrido = angulo - desde;
+  if (recorrido &lt; 0) recorrido = -recorrido;
+  if (total == 0) return RETARDO_SERVO_MAX;
+  float t = (float) recorrido / (float) total;
+  float borde = (t &lt; 0.5f) ? t : (1.0f - t);
+  float factor = borde / 0.5f;
+  factor = factor * factor * (3.0f - 2.0f * factor);
+  return RETARDO_SERVO_MAX - (unsigned long) ((RETARDO_SERVO_MAX - RETARDO_SERVO_MIN) * factor);
+}
+
+void moverServo(int desde, int hasta) {
+  int paso = (hasta &gt;= desde) ? PASO_SERVO : -PASO_SERVO;
+  for (int angulo = desde; angulo != hasta; angulo += paso) {
+    puerta.write(anguloFisico(angulo));
+    delay(retardoSuave(angulo, desde, hasta));
+  }
+  puerta.write(anguloFisico(hasta));
+  delay(50);
+}
+
+void abrirPuerta() {
+  puerta.attach(PIN_SERVO);
+  moverServo(ANGULO_CERRADO, ANGULO_ABIERTO);
+  puertaAbierta = true;
+}
+
+void cerrarPuerta() {
+  if (!puertaAbierta) return;
+  moverServo(ANGULO_ABIERTO, ANGULO_CERRADO);
+  puerta.detach();
+  puertaAbierta = false;
+}
+
+void finalizarAcceso() {
+  cerrarPuerta();
+  digitalWrite(PIN_LED_VERDE, LOW);
+  digitalWrite(PIN_LED_ROJO, LOW);
+}
+
+void aceptada(const String&amp; mensaje) {
+  digitalWrite(PIN_LED_ROJO, LOW);
+  digitalWrite(PIN_LED_VERDE, HIGH);
+  mostrarResultado(&quot;ACEPTADA&quot;, mensaje);
+  pitido(150);
+  delay(1200);
+  abrirPuerta();
+  delay(TIEMPO_ABIERTO);
+  mostrarResultado(&quot;BIENVENIDO&quot;, limitarTexto(mensaje, 16));
+}
+
+void rechazada(const String&amp; mensaje) {
+  finalizarAcceso();
+  digitalWrite(PIN_LED_ROJO, HIGH);
+  mostrarResultado(&quot;RECHAZADA&quot;, mensaje);
+  pitido(700);
+}
+
+void iniciarLector() {
+  lector.PCD_Init();
+  delay(50);
+  lector.PCD_AntennaOn();
+  lector.PCD_SetAntennaGain(GANANCIA_RX);
+  byte version = lector.PCD_ReadRegister(MFRC522::VersionReg);
+  Serial.print(F(&quot;# MFRC522 version: 0x&quot;));
+  Serial.println(version, HEX);
+}
+
+String leerUid() {
+  String uid = &quot;&quot;;
+  for (byte i = 0; i &lt; lector.uid.size; i++) {
+    if (lector.uid.uidByte[i] &lt; 0x10) uid += &quot;0&quot;;
+    uid += String(lector.uid.uidByte[i], HEX);
+  }
+  uid.toUpperCase();
+  return uid;
+}
+
+bool hayTarjeta() {
+  lector.PCD_WriteRegister(MFRC522::TxModeReg, 0x00);
+  lector.PCD_WriteRegister(MFRC522::RxModeReg, 0x00);
+  lector.PCD_WriteRegister(MFRC522::ModWidthReg, 0x26);
+  byte atqa[2];
+  byte atqaTam = sizeof(atqa);
+  MFRC522::StatusCode estado = lector.PICC_WakeupA(atqa, &amp;atqaTam);
+  return (estado == MFRC522::STATUS_OK || estado == MFRC522::STATUS_COLLISION);
+}
+
+bool estaAprobada(const String&amp; uid) {
+  for (int i = 0; i &lt; NUM_APROBADOS; i++) {
+    if (uid == UID_APROBADOS[i]) return true;
+  }
+  return false;
+}
+
+String esperarRespuesta() {
+  unsigned long inicio = millis();
+  String respuesta = &quot;&quot;;
+  while (millis() - inicio &lt; ESPERA_RESPUESTA) {
+    while (Serial.available() &gt; 0) {
+      char c = (char) Serial.read();
+      if (c == &#x27;\n&#x27;) {
+        if (respuesta.length() &gt; 0) return respuesta;
+        respuesta = &quot;&quot;;
+      } else if (c != &#x27;\r&#x27;) {
+        respuesta += c;
+      }
+    }
+  }
+  return &quot;&quot;;
+}
+
+void procesar(const String&amp; uid) {
+  contador++;
+  Serial.println(F(&quot;-----------------------------------&quot;));
+  Serial.print(F(&quot;Lectura numero &quot;));
+  Serial.println(contador);
+  Serial.print(F(&quot;UID (con espacios): &quot;));
+  String conEspacios = &quot;&quot;;
+  for (unsigned int i = 0; i &lt; uid.length(); i += 2) {
+    if (i &gt; 0) conEspacios += &quot; &quot;;
+    conEspacios += uid.substring(i, (i + 2 &lt; uid.length()) ? i + 2 : uid.length());
+  }
+  Serial.println(conEspacios);
+  Serial.print(F(&quot;UID para la base de datos: &quot;));
+  Serial.println(uid);
+  Serial.print(F(&quot;Tipo: &quot;));
+  Serial.println(MFRC522::PICC_GetTypeName(MFRC522::PICC_GetType(lector.uid.sak)));
+
+  while (Serial.available() &gt; 0) Serial.read();
+  Serial.print(F(&quot;UID:&quot;));
+  Serial.println(uid);
+
+  String respuesta = esperarRespuesta();
+  if (respuesta.startsWith(&quot;OK|&quot;)) {
+    Serial.print(F(&quot;# Acceso permitido: &quot;));
+    Serial.println(respuesta.substring(3));
+    aceptada(respuesta.substring(3));
+  } else if (respuesta.startsWith(&quot;NO|&quot;)) {
+    Serial.print(F(&quot;# Acceso denegado: &quot;));
+    Serial.println(respuesta.substring(3));
+    rechazada(respuesta.substring(3));
+  } else {
+    Serial.println(F(&quot;# Sin respuesta del puente, usando lista local&quot;));
+    if (estaAprobada(uid)) aceptada(&quot;MODO LOCAL&quot;);
+    else rechazada(&quot;Sin servidor&quot;);
+  }
+}
+
+void setup() {
+  Serial.begin(9600);
+  pinMode(PIN_LED_VERDE, OUTPUT);
+  pinMode(PIN_LED_ROJO, OUTPUT);
+  pinMode(PIN_BUZZER, OUTPUT);
+  digitalWrite(PIN_BUZZER, LOW);
+
+  puerta.attach(PIN_SERVO);
+  puerta.write(anguloFisico(ANGULO_CERRADO));
+  delay(300);
+  puerta.detach();
+
+  digitalWrite(PIN_LED_VERDE, HIGH);
+  delay(300);
+  digitalWrite(PIN_LED_VERDE, LOW);
+  digitalWrite(PIN_LED_ROJO, HIGH);
+  delay(300);
+  digitalWrite(PIN_LED_ROJO, LOW);
+  pitido(80);
+
+  iniciarPantalla();
+  mostrar(&quot;Iniciando...&quot;, &quot;RFID + BD&quot;);
+
+  SPI.begin();
+  delay(100);
+  iniciarLector();
+
+  Serial.println(F(&quot;Acerque una tarjeta o llavero RFID...&quot;));
+  pantallaEspera();
+}
+
+void loop() {
+  while (Serial.available() &gt; 0) {
+    char c = (char) Serial.read();
+    if (c == &#x27;\n&#x27;) {
+      comandoSerial.trim();
+      if (comandoSerial.startsWith(&quot;TEST:&quot;)) {
+        String uidPrueba = comandoSerial.substring(5);
+        uidPrueba.toUpperCase();
+        uidPrueba.replace(&quot; &quot;, &quot;&quot;);
+        if (uidPrueba.length() &gt; 0) {
+          procesar(uidPrueba);
+          ultimoUid = uidPrueba;
+          ultimaLectura = millis();
+        }
+      }
+      comandoSerial = &quot;&quot;;
+    } else if (c != &#x27;\r&#x27; &amp;&amp; comandoSerial.length() &lt; 32) {
+      comandoSerial += c;
+    }
+  }
+
+  if (mostrandoResultado &amp;&amp; millis() - ultimoResultado &gt; 4000) {
+    mostrandoResultado = false;
+    finalizarAcceso();
+    pantallaEspera();
+  }
+
+  if (!hayTarjeta()) {
+    delay(10);
+    return;
+  }
+  bool leida = false;
+  for (int intento = 0; intento &lt; 3 &amp;&amp; !leida; intento++) {
+    MFRC522::StatusCode estado = lector.PICC_Select(&amp;lector.uid, 0);
+    if (estado == MFRC522::STATUS_OK) {
+      leida = true;
+    } else {
+      lector.PICC_HaltA();
+      delay(20);
+      hayTarjeta();
+    }
+  }
+  if (!leida) {
+    delay(50);
+    return;
+  }
+
+  String uid = leerUid();
+  lector.PICC_HaltA();
+  lector.PCD_StopCrypto1();
+
+  if (uid == ultimoUid &amp;&amp; millis() - ultimaLectura &lt; PAUSA_MISMA_TARJETA) {
+    ultimaLectura = millis();
+    return;
+  }
+
+  procesar(uid);
+  ultimoUid = uid;
+  ultimaLectura = millis();
+}
+</code></pre></section><section class='file-panel' id='panel-1'><div class='file-head'><div class='name'>lector_rfid_serial.ino</div><button class='copy' data-target='panel-1'>Copiar</button></div><pre><code>#include &lt;SPI.h&gt;
+#include &lt;MFRC522.h&gt;
+
+#define SS_PIN 10
+#define RST_PIN 9
+
+const unsigned long PAUSA_MISMA_TARJETA = 1500;
+const unsigned long ESPERA_RESPUESTA = 2000;
+
+MFRC522 lector(SS_PIN, RST_PIN);
+
+unsigned long ultimaRevision = 0;
+unsigned long ultimaLectura = 0;
+String ultimoUid = &quot;&quot;;
+bool lectorOk = false;
+int contador = 0;
+
+bool lectorResponde() {
+  byte version = lector.PCD_ReadRegister(MFRC522::VersionReg);
+  return !(version == 0x00 || version == 0xFF);
+}
+
+void iniciarLector() {
+  lector.PCD_Init();
+  delay(50);
+  lector.PCD_AntennaOn();
+  lectorOk = lectorResponde();
+  if (lectorOk) {
+    Serial.println(F(&quot;# Lector OK&quot;));
+  } else {
+    Serial.println(F(&quot;# AVISO: el lector no responde. Revise cables, soldaduras y 3.3V&quot;));
+  }
+}
+
+String uidTexto(bool conEspacios) {
+  String uid = &quot;&quot;;
+  for (byte i = 0; i &lt; lector.uid.size; i++) {
+    if (lector.uid.uidByte[i] &lt; 0x10) uid += &quot;0&quot;;
+    uid += String(lector.uid.uidByte[i], HEX);
+    if (conEspacios &amp;&amp; i &lt; lector.uid.size - 1) uid += &quot; &quot;;
+  }
+  uid.toUpperCase();
+  return uid;
+}
+
+void esperarRespuesta() {
+  unsigned long inicio = millis();
+  String respuesta = &quot;&quot;;
+  while (millis() - inicio &lt; ESPERA_RESPUESTA) {
+    while (Serial.available() &gt; 0) {
+      char c = (char) Serial.read();
+      if (c == &#x27;\n&#x27;) {
+        if (respuesta.length() &gt; 0) {
+          if (respuesta.startsWith(&quot;OK|&quot;)) {
+            Serial.print(F(&quot;# Acceso permitido: &quot;));
+            Serial.println(respuesta.substring(3));
+          } else if (respuesta.startsWith(&quot;NO|&quot;)) {
+            Serial.print(F(&quot;# Acceso denegado: &quot;));
+            Serial.println(respuesta.substring(3));
+          } else {
+            Serial.print(F(&quot;# Respuesta: &quot;));
+            Serial.println(respuesta);
+          }
+        }
+        return;
+      }
+      if (c != &#x27;\r&#x27;) respuesta += c;
+    }
+  }
+}
+
+void setup() {
+  Serial.begin(9600);
+  SPI.begin();
+  iniciarLector();
+  Serial.println(F(&quot;Acerque una tarjeta o llavero RFID...&quot;));
+}
+
+void loop() {
+  if (millis() - ultimaRevision &gt; 3000) {
+    ultimaRevision = millis();
+    if (!lectorResponde()) {
+      Serial.println(F(&quot;# El lector dejo de responder, reintentando...&quot;));
+      iniciarLector();
+    } else if (!lectorOk) {
+      lectorOk = true;
+      Serial.println(F(&quot;# Lector OK de nuevo&quot;));
+    }
+  }
+
+  byte atqa[2];
+  byte atqaTam = sizeof(atqa);
+  MFRC522::StatusCode estado = lector.PICC_WakeupA(atqa, &amp;atqaTam);
+  if (estado != MFRC522::STATUS_OK &amp;&amp; estado != MFRC522::STATUS_COLLISION) {
+    delay(30);
+    return;
+  }
+
+  if (!lector.PICC_ReadCardSerial()) {
+    return;
+  }
+
+  String uid = uidTexto(false);
+  if (uid == ultimoUid &amp;&amp; millis() - ultimaLectura &lt; PAUSA_MISMA_TARJETA) {
+    lector.PICC_HaltA();
+    ultimaLectura = millis();
+    return;
+  }
+
+  ultimoUid = uid;
+  ultimaLectura = millis();
+  contador++;
+
+  Serial.println(F(&quot;-----------------------------------&quot;));
+  Serial.print(F(&quot;Lectura numero &quot;));
+  Serial.println(contador);
+  Serial.print(F(&quot;UID (con espacios): &quot;));
+  Serial.println(uidTexto(true));
+  Serial.print(F(&quot;UID para la base de datos: &quot;));
+  Serial.println(uid);
+  Serial.print(F(&quot;Tipo: &quot;));
+  Serial.println(MFRC522::PICC_GetTypeName(MFRC522::PICC_GetType(lector.uid.sak)));
+  Serial.print(F(&quot;UID:&quot;));
+  Serial.println(uid);
+
+  lector.PICC_HaltA();
+  lector.PCD_StopCrypto1();
+  esperarRespuesta();
+  ultimaLectura = millis();
+}
+</code></pre></section><section class='file-panel' id='panel-2'><div class='file-head'><div class='name'>puente_servidor.py</div><button class='copy' data-target='panel-2'>Copiar</button></div><pre><code>﻿&quot;&quot;&quot;
+Puente entre el Arduino y la base de datos MariaDB remota (principal).
+
+Lee &quot;UID:XXXXXXXX&quot; que envia el Arduino por USB, consulta la base de datos,
+guarda el intento en la tabla accesos y responde al Arduino:
+    OK|Nombre Apellido   -&gt; acceso permitido
+    NO|motivo            -&gt; acceso denegado
+
+Instalar una sola vez (en PowerShell):
+    pip install pyserial mysql-connector-python requests pycryptodome
+
+Antes de ejecutarlo:
+  - Cierra el Monitor Serie del Arduino IDE (si no, el puerto esta ocupado).
+  - Tailscale debe estar conectado en la Legion.
+  - Si el remoto falla, se usa automaticamente la base local como respaldo.
+&quot;&quot;&quot;
+import os
+import re
+import json
+import time
+import threading
+import unicodedata
+from urllib.parse import urlparse
+
+import mysql.connector
+import serial
+
+# Sincronizacion con la web en la nube (opcional: si faltan librerias, se desactiva)
+try:
+    import requests
+    from Crypto.Cipher import AES
+except Exception:
+    requests = None
+    AES = None
+
+# ---------- AJUSTES ----------
+PUERTO = &quot;COM3&quot;                    # puerto del Arduino (Administrador de dispositivos)
+BAUDIOS = 9600
+DB_HOST = &quot;<IP_TAILSCALE>&quot;         # MariaDB remota por Tailscale (principal)
+DB_PORT = 3306
+DB_NAME = &quot;proyecto_acceso&quot;
+DB_USER = &quot;puente&quot;
+DB_PASS = os.environ.get(&quot;DB_PASS&quot;, &quot;********&quot;)
+DB_HOST_LOCAL = &quot;127.0.0.1&quot;        # respaldo: MySQL local de esta laptop
+DB_USER_LOCAL = &quot;root&quot;
+DB_PASS_LOCAL = &quot;&quot;
+ID_LECTOR = 1                      # &quot;Puerta principal&quot; en la tabla lectores
+
+# ---------- Sincronizacion con la web en la nube (InfinityFree) ----------
+NUBE_URL = &quot;https://matias-guerrero.infinityfreeapp.com/&quot;
+NUBE_TOKEN = &quot;************************&quot;
+
+
+def sin_tildes(texto: str) -&gt; str:
+    &quot;&quot;&quot;La pantalla LCD no muestra tildes ni la letra enie.&quot;&quot;&quot;
+    return unicodedata.normalize(&quot;NFKD&quot;, texto).encode(&quot;ascii&quot;, &quot;ignore&quot;).decode(&quot;ascii&quot;)
+
+
+def conectar():
+    try:
+        return mysql.connector.connect(
+            host=DB_HOST,
+            port=DB_PORT,
+            user=DB_USER,
+            password=DB_PASS,
+            database=DB_NAME,
+            connection_timeout=1,
+        )
+    except mysql.connector.Error:
+        return mysql.connector.connect(
+            host=DB_HOST_LOCAL,
+            port=DB_PORT,
+            user=DB_USER_LOCAL,
+            password=DB_PASS_LOCAL,
+            database=DB_NAME,
+            connection_timeout=1,
+        )
+
+
+# ---------- Envio a la web en la nube ----------
+class Nube:
+    &quot;&quot;&quot;Publica cada lectura en la web de InfinityFree via HTTP.
+
+    InfinityFree protege el sitio con un reto anti-bot (aes.js); aqui se
+    resuelve una vez y se reutiliza la cookie de sesion.
+    &quot;&quot;&quot;
+
+    def __init__(self, base_url: str, token: str):
+        self.base = base_url.rstrip(&quot;/&quot;) + &quot;/&quot;
+        self.token = token
+        self.dominio = urlparse(self.base).hostname
+        self._preparado = False
+        self.sesion = requests.Session()
+        self.sesion.headers.update({
+            &quot;User-Agent&quot;: (&quot;Mozilla/5.0 (Windows NT 10.0; Win64; x64) &quot;
+                           &quot;AppleWebKit/537.36 (KHTML, like Gecko) &quot;
+                           &quot;Chrome/120.0 Safari/537.36&quot;),
+            &quot;Referer&quot;: self.base,
+        })
+
+    def _resolver_reto(self, html: str):
+        a = re.search(r&#x27;a=toNumbers\(&quot;([0-9a-fA-F]+)&quot;\)&#x27;, html).group(1)
+        b = re.search(r&#x27;b=toNumbers\(&quot;([0-9a-fA-F]+)&quot;\)&#x27;, html).group(1)
+        c = re.search(r&#x27;c=toNumbers\(&quot;([0-9a-fA-F]+)&quot;\)&#x27;, html).group(1)
+        clave = bytes.fromhex(a)
+        iv = bytes.fromhex(b)
+        cifrado = bytes.fromhex(c)
+        valor = AES.new(clave, AES.MODE_CBC, iv).decrypt(cifrado).hex()
+        self.sesion.cookies.set(&quot;__test&quot;, valor, domain=self.dominio, path=&quot;/&quot;)
+
+    def _preparar(self):
+        &quot;&quot;&quot;Abre una sesion valida resolviendo el reto anti-bot (como un navegador).&quot;&quot;&quot;
+        r = self.sesion.get(self.base, timeout=15)
+        if &quot;toNumbers&quot; in r.text and &quot;aes.js&quot; in r.text:
+            self._resolver_reto(r.text)
+            self.sesion.get(self.base + &quot;?i=1&quot;, timeout=15)
+        self._preparado = True
+
+    def publicar(self, registro: dict) -&gt; dict:
+        url = self.base + &quot;registrar.php&quot;
+        if not self._preparado:
+            try:
+                self._preparar()
+            except Exception as error:
+                return {&quot;ok&quot;: False, &quot;error&quot;: &quot;preparar: &quot; + str(error)}
+        for _ in range(3):
+            try:
+                r = self.sesion.post(url, json=registro,
+                                     headers={&quot;X-Token&quot;: self.token}, timeout=15)
+            except Exception as error:
+                return {&quot;ok&quot;: False, &quot;error&quot;: str(error)}
+            if &quot;toNumbers&quot; in r.text and &quot;aes.js&quot; in r.text:
+                try:
+                    self._resolver_reto(r.text)
+                    self.sesion.get(self.base + &quot;?i=1&quot;, timeout=15)
+                except Exception as error:
+                    return {&quot;ok&quot;: False, &quot;error&quot;: &quot;reto: &quot; + str(error)}
+                continue
+            try:
+                return r.json()
+            except Exception:
+                return {&quot;ok&quot;: False, &quot;error&quot;: &quot;respuesta no JSON&quot;,
+                        &quot;status&quot;: r.status_code, &quot;raw&quot;: r.text[:120]}
+        return {&quot;ok&quot;: False, &quot;error&quot;: &quot;reto no resuelto&quot;}
+
+
+NUBE = Nube(NUBE_URL, NUBE_TOKEN) if requests is not None else None
+_candado_nube = threading.Lock()
+
+
+def publicar_nube(registro: dict):
+    if NUBE is None:
+        return
+    with _candado_nube:
+        try:
+            resultado = NUBE.publicar(registro)
+            if resultado.get(&quot;ok&quot;):
+                print(f&quot;   Nube: guardado (id {resultado.get(&#x27;id_acceso&#x27;)})&quot;, flush=True)
+            else:
+                print(f&quot;   Nube: no guardado -&gt; {resultado.get(&#x27;error&#x27;)}&quot;, flush=True)
+        except Exception as error:
+            print(&quot;   Nube: error&quot;, error, flush=True)
+
+
+def decidir(uid: str):
+    &quot;&quot;&quot;Consulta la base de datos, registra el intento y devuelve (permitido, mensaje).&quot;&quot;&quot;
+    cnx = conectar()
+    try:
+        cur = cnx.cursor()
+        cur.execute(
+            &quot;&quot;&quot;
+            SELECT t.id_tarjeta, t.estado, u.nombres, u.apellidos, u.activo
+            FROM tarjetas t
+            JOIN usuarios u ON u.id_usuario = t.id_usuario
+            WHERE t.uid = %s
+            &quot;&quot;&quot;,
+            (uid,),
+        )
+        fila = cur.fetchone()
+
+        id_tarjeta = None
+        if fila is None:
+            permitido, mensaje, motivo = False, &quot;No registrada&quot;, &quot;tarjeta no registrada&quot;
+        else:
+            id_tarjeta, estado, nombres, apellidos, activo = fila
+            if estado != &quot;activa&quot;:
+                permitido, mensaje, motivo = False, f&quot;Tarjeta {estado}&quot;, f&quot;tarjeta {estado}&quot;
+            elif not activo:
+                permitido, mensaje, motivo = False, &quot;Usuario inactivo&quot;, &quot;usuario inactivo&quot;
+            else:
+                permitido = True
+                mensaje = sin_tildes(f&quot;{nombres} {apellidos}&quot;)
+                motivo = &quot;tarjeta activa&quot;
+
+        nombre_guardado = sin_tildes(mensaje).upper()[:64]
+        resultado = &quot;permitido&quot; if permitido else &quot;denegado&quot;
+        cur.execute(
+            &quot;&quot;&quot;
+            INSERT INTO accesos (uid_leido, id_tarjeta, id_lector, resultado, motivo, nombre_usuario)
+            VALUES (%s, %s, %s, %s, %s, %s)
+            &quot;&quot;&quot;,
+            (
+                uid,
+                id_tarjeta,
+                ID_LECTOR,
+                resultado,
+                motivo,
+                nombre_guardado,
+            ),
+        )
+        cnx.commit()
+
+        # Replicar la lectura en la web en la nube (sin retrasar la respuesta al Arduino)
+        fecha = None
+        try:
+            cur.execute(
+                &quot;SELECT DATE_FORMAT(fecha_hora, &#x27;%%Y-%%m-%%d %%H:%%i:%%s&#x27;) &quot;
+                &quot;FROM accesos WHERE id_acceso = %s&quot;,
+                (cur.lastrowid,),
+            )
+            fila_fecha = cur.fetchone()
+            if fila_fecha:
+                fecha = fila_fecha[0]
+        except Exception:
+            fecha = None
+
+        registro = {
+            &quot;uid_leido&quot;: uid,
+            &quot;id_tarjeta&quot;: id_tarjeta,
+            &quot;id_lector&quot;: ID_LECTOR,
+            &quot;fecha_hora&quot;: fecha,
+            &quot;resultado&quot;: resultado,
+            &quot;motivo&quot;: motivo,
+            &quot;nombre_usuario&quot;: nombre_guardado,
+        }
+        threading.Thread(target=publicar_nube, args=(registro,), daemon=True).start()
+        return permitido, mensaje
+    finally:
+        cnx.close()
+
+
+def abrir_arduino():
+    &quot;&quot;&quot;Espera a que el Arduino este conectado y abre el puerto.&quot;&quot;&quot;
+    avisado = False
+    while True:
+        try:
+            return serial.Serial(PUERTO, BAUDIOS, timeout=1)
+        except serial.SerialException:
+            if not avisado:
+                print(f&quot;Esperando {PUERTO}... conecta el Arduino.&quot;, flush=True)
+                avisado = True
+            time.sleep(2)
+
+
+def procesar(arduino):
+    time.sleep(2)  # el Arduino se reinicia al abrir el puerto
+    print(&quot;Esperando tarjetas. Pulsa Ctrl+C para salir.&quot;, flush=True)
+    while True:
+        linea = arduino.readline().decode(&quot;utf-8&quot;, errors=&quot;ignore&quot;).strip()
+        if not linea:
+            continue
+        if not linea.startswith(&quot;UID:&quot;):
+            print(linea, flush=True)  # mensajes de depuracion del Arduino
+            continue
+
+        uid = linea[4:].replace(&quot; &quot;, &quot;&quot;).strip().upper()
+        try:
+            permitido, mensaje = decidir(uid)
+            respuesta = (&quot;OK|&quot; if permitido else &quot;NO|&quot;) + mensaje
+        except Exception as error:
+            print(&quot;Error con la base de datos:&quot;, error, flush=True)
+            respuesta = &quot;NO|Error de servidor&quot;
+
+        print(f&quot;{uid} -&gt; {respuesta}&quot;, flush=True)
+        arduino.write((respuesta + &quot;\n&quot;).encode(&quot;ascii&quot;, errors=&quot;ignore&quot;))
+
+
+def main():
+    while True:
+        try:
+            arduino = abrir_arduino()
+            with arduino:
+                procesar(arduino)
+        except serial.SerialException as error:
+            print(&quot;Arduino desconectado:&quot;, error, &quot;Reintentando...&quot;, flush=True)
+            time.sleep(2)
+
+
+if __name__ == &quot;__main__&quot;:
+    try:
+        main()
+    except KeyboardInterrupt:
+        print(&quot;\nPrograma detenido.&quot;)
+
+</code></pre></section><section class='file-panel' id='panel-3'><div class='file-head'><div class='name'>iniciar_sistema.bat</div><button class='copy' data-target='panel-3'>Copiar</button></div><pre><code>@echo off
+setlocal
+cd /d &quot;C:\Users\LENOVO\Desktop\Proyecto para feria&quot;
+
+REM ==== Apache (Laragon) en el puerto 80 ====
+netstat -ano | findstr &quot;LISTENING&quot; | findstr &quot;:80 &quot; &gt;NUL
+if errorlevel 1 (
+    echo Iniciando Apache...
+    start &quot;Apache RFID&quot; /min &quot;C:\laragon\bin\apache\httpd-2.4.68-260617-Win64-VS18\bin\httpd.exe&quot; -f &quot;C:\laragon\bin\apache\httpd-2.4.68-260617-Win64-VS18\conf\httpd.conf&quot;
+) else (
+    echo Apache ya esta escuchando en el puerto 80.
+)
+
+REM ==== Puente Arduino (COM3) &lt;-&gt; MariaDB ====
+powershell -NoProfile -Command &quot;if (-not (Get-CimInstance Win32_Process | Where-Object { $_.Name -eq &#x27;python.exe&#x27; -and $_.CommandLine -like &#x27;*puente_servidor.py*&#x27; })) { exit 1 }&quot;
+if errorlevel 1 (
+    echo Iniciando puente...
+    start &quot;Puente RFID&quot; /min cmd /c &quot;python puente_servidor.py &gt;&gt; puente.log 2&gt;&gt; puente_error.log&quot;
+) else (
+    echo El puente ya esta corriendo.
+)
+
+REM ==== Aviso si no se alcanza la BD remota por Tailscale ====
+ping -n 1 -w 1000 <IP_TAILSCALE> &gt;NUL
+if errorlevel 1 (
+    echo [AVISO] No se alcanza la BD remota. Se usara el respaldo local 127.0.0.1.
+)
+
+echo.
+echo Sistema RFID iniciado.
+echo Panel local:     http://localhost/rfid/index.php
+powershell -NoProfile -Command &quot;Get-NetIPAddress -AddressFamily IPv4 | Where-Object { $_.IPAddress -notlike &#x27;127.*&#x27; -and $_.IPAddress -notlike &#x27;169.*&#x27; -and $_.InterfaceAlias -notlike &#x27;*Tailscale*&#x27; } | ForEach-Object { &#x27;Panel red:       http://&#x27; + $_.IPAddress + &#x27;/rfid/index.php  (&#x27; + $_.InterfaceAlias + &#x27;)&#x27; }&quot;
+echo Panel Tailscale: http://100.96.76.108/rfid/index.php
+echo.
+echo Logs: puente.log / puente_error.log
+echo Para detener: detener_sistema.bat
+echo.
+endlocal
+</code></pre></section><section class='file-panel' id='panel-4'><div class='file-head'><div class='name'>detener_sistema.bat</div><button class='copy' data-target='panel-4'>Copiar</button></div><pre><code>@echo off
+setlocal
+echo Deteniendo el puente RFID...
+powershell -NoProfile -Command &quot;$p = Get-CimInstance Win32_Process | Where-Object { $_.Name -eq &#x27;python.exe&#x27; -and $_.CommandLine -like &#x27;*puente_servidor.py*&#x27; }; if ($p) { $p | ForEach-Object { Stop-Process -Id $_.ProcessId -Force; &#x27;Detenido PID &#x27; + $_.ProcessId } } else { &#x27;El puente no estaba corriendo.&#x27; }&quot;
+echo.
+echo El puente se detuvo y COM3 quedo libre.
+echo Apache/Laragon sigue activo; cierralo desde Laragon si quieres apagar la web.
+echo.
+endlocal
+</code></pre></section><section class='file-panel' id='panel-5'><div class='file-head'><div class='name'>index.php (panel local)</div><button class='copy' data-target='panel-5'>Copiar</button></div><pre><code>﻿&lt;?php
+// Base de datos remota MariaDB (principal) con respaldo local
+$host = &#x27;<IP_TAILSCALE>&#x27;;
+$db   = &#x27;proyecto_acceso&#x27;;
+$user = &#x27;puente&#x27;;
+$pass = &#x27;********&#x27;;
+
+mysqli_report(MYSQLI_REPORT_OFF);
+$conn = mysqli_init();
+mysqli_options($conn, MYSQLI_OPT_CONNECT_TIMEOUT, 2);
+@mysqli_real_connect($conn, $host, $user, $pass, $db, 3306);
+if ($conn-&gt;connect_error) {
+    $conn = mysqli_init();
+    mysqli_options($conn, MYSQLI_OPT_CONNECT_TIMEOUT, 2);
+    @mysqli_real_connect($conn, &#x27;127.0.0.1&#x27;, &#x27;root&#x27;, &#x27;&#x27;, $db, 3306);
+}
+if ($conn-&gt;connect_error) {
+    $error_db = &#x27;Error de conexión con la base de datos: &#x27; . $conn-&gt;connect_error;
+    $conn = null;
+}
+
+$mensaje = &#x27;&#x27;;
+
+
+// Manejar Agregar Tarjeta
+if (isset($_POST[&#x27;accion&#x27;]) &amp;&amp; $_POST[&#x27;accion&#x27;] === &#x27;agregar&#x27; &amp;&amp; $conn) {
+    $nuevo_uid = mb_strtoupper(trim((string) ($_POST[&#x27;uid&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;);
+    $nombre_usuario = mb_strtoupper(trim((string) ($_POST[&#x27;nombre_usuario&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;);
+    $nombre_usuario = preg_replace(&#x27;/\s+/u&#x27;, &#x27; &#x27;, $nombre_usuario);
+    if (mb_strlen($nombre_usuario, &#x27;UTF-8&#x27;) &gt; 16) {
+        $nombre_usuario = mb_substr($nombre_usuario, 0, 16, &#x27;UTF-8&#x27;);
+    }
+    $longitudNombre = mb_strlen($nombre_usuario, &#x27;UTF-8&#x27;);
+
+    if ($nuevo_uid === &#x27;&#x27; || $nombre_usuario === &#x27;&#x27;) {
+        $mensaje = &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;Escribe el UID y el nombre del usuario.&lt;/div&gt;&quot;;
+    } elseif ($longitudNombre &lt; 4) {
+        $mensaje = &quot;&lt;div class=&#x27;alert alert-warning&#x27;&gt;El nombre del usuario debe tener entre 4 y 16 caracteres.&lt;/div&gt;&quot;;
+    } else {
+        $id_usuario = 0;
+
+        $stmt = $conn-&gt;prepare(&#x27;SELECT id_usuario FROM usuarios WHERE UPPER(nombres) = ? LIMIT 1&#x27;);
+        if ($stmt) {
+            $stmt-&gt;bind_param(&#x27;s&#x27;, $nombre_usuario);
+            $stmt-&gt;execute();
+            $stmt-&gt;bind_result($id_encontrado);
+            if ($stmt-&gt;fetch()) {
+                $id_usuario = (int) $id_encontrado;
+            }
+            $stmt-&gt;close();
+        }
+
+        if ($id_usuario === 0) {
+            $stmt = $conn-&gt;prepare(&quot;INSERT INTO usuarios (nombres, apellidos, rol, activo) VALUES (?, &#x27;&#x27;, &#x27;estudiante&#x27;, 1)&quot;);
+            if ($stmt) {
+                $stmt-&gt;bind_param(&#x27;s&#x27;, $nombre_usuario);
+                if ($stmt-&gt;execute()) {
+                    $id_usuario = (int) $conn-&gt;insert_id;
+                    $codigo = &#x27;U&#x27; . str_pad((string) $id_usuario, 3, &#x27;0&#x27;, STR_PAD_LEFT);
+                    $conn-&gt;query(&quot;UPDATE usuarios SET codigo = &#x27;$codigo&#x27; WHERE id_usuario = $id_usuario&quot;);
+                }
+                $stmt-&gt;close();
+            }
+        }
+
+        if ($id_usuario === 0) {
+            $mensaje = &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;No se pudo guardar el usuario. Inténtalo de nuevo.&lt;/div&gt;&quot;;
+        } else {
+            $nombre_mostrado = htmlspecialchars($nombre_usuario, ENT_QUOTES, &#x27;UTF-8&#x27;);
+
+            $stmt = $conn-&gt;prepare(&#x27;SELECT id_tarjeta FROM tarjetas WHERE uid = ? LIMIT 1&#x27;);
+            $existe = false;
+            if ($stmt) {
+                $stmt-&gt;bind_param(&#x27;s&#x27;, $nuevo_uid);
+                $stmt-&gt;execute();
+                $stmt-&gt;bind_result($id_tarjeta_existente);
+                $existe = (bool) $stmt-&gt;fetch();
+                $stmt-&gt;close();
+            }
+
+            if ($existe) {
+                $stmt = $conn-&gt;prepare(&quot;UPDATE tarjetas SET id_usuario = ?, estado = &#x27;activa&#x27; WHERE uid = ?&quot;);
+                if ($stmt) {
+                    $stmt-&gt;bind_param(&#x27;is&#x27;, $id_usuario, $nuevo_uid);
+                    $accion_ok = $stmt-&gt;execute();
+                    $stmt-&gt;close();
+                } else {
+                    $accion_ok = false;
+                }
+                $mensaje = $accion_ok
+                    ? &quot;&lt;div class=&#x27;alert alert-success&#x27;&gt;Tarjeta $nuevo_uid actualizada y asignada a $nombre_mostrado.&lt;/div&gt;&quot;
+                    : &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;No se pudo actualizar la tarjeta.&lt;/div&gt;&quot;;
+            } else {
+                $stmt = $conn-&gt;prepare(&quot;INSERT INTO tarjetas (uid, id_usuario, estado) VALUES (?, ?, &#x27;activa&#x27;)&quot;);
+                if ($stmt) {
+                    $stmt-&gt;bind_param(&#x27;si&#x27;, $nuevo_uid, $id_usuario);
+                    $accion_ok = $stmt-&gt;execute();
+                    $stmt-&gt;close();
+                } else {
+                    $accion_ok = false;
+                }
+                $mensaje = $accion_ok
+                    ? &quot;&lt;div class=&#x27;alert alert-success&#x27;&gt;Tarjeta $nuevo_uid agregada y asignada a $nombre_mostrado.&lt;/div&gt;&quot;
+                    : &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;Error al agregar la tarjeta: &quot; . htmlspecialchars($conn-&gt;error, ENT_QUOTES, &#x27;UTF-8&#x27;) . &quot;&lt;/div&gt;&quot;;
+            }
+        }
+    }
+}
+
+// Manejar Quitar / Desactivar Tarjeta
+if (isset($_POST[&#x27;accion&#x27;]) &amp;&amp; $_POST[&#x27;accion&#x27;] === &#x27;quitar&#x27; &amp;&amp; $conn) {
+    $tarjeta_id = intval($_POST[&#x27;id_tarjeta&#x27;] ?? 0);
+    if ($tarjeta_id &gt; 0) {
+        $conn-&gt;begin_transaction();
+
+        $stmt = $conn-&gt;prepare(&#x27;SELECT id_usuario, uid FROM tarjetas WHERE id_tarjeta = ?&#x27;);
+        $stmt-&gt;bind_param(&#x27;i&#x27;, $tarjeta_id);
+        $stmt-&gt;execute();
+        $stmt-&gt;bind_result($id_usuario_tarjeta, $uid_eliminada);
+        $encontrada = $stmt-&gt;fetch();
+        $stmt-&gt;close();
+
+        if (!$encontrada) {
+            $conn-&gt;rollback();
+            $mensaje = &quot;&lt;div class=&#x27;alert alert-warning&#x27;&gt;La tarjeta ya no existe.&lt;/div&gt;&quot;;
+        } else {
+            $uid_mostrado = htmlspecialchars($uid_eliminada, ENT_QUOTES, &#x27;UTF-8&#x27;);
+            $conn-&gt;query(&quot;UPDATE accesos SET id_tarjeta = NULL WHERE id_tarjeta = $tarjeta_id&quot;);
+            $conn-&gt;query(&quot;DELETE FROM tarjetas WHERE id_tarjeta = $tarjeta_id&quot;);
+            $tarjeta_borrada = $conn-&gt;affected_rows;
+
+            $usuario_borrado = false;
+            if ($tarjeta_borrada &gt; 0 &amp;&amp; $id_usuario_tarjeta &gt; 0) {
+                $stmt = $conn-&gt;prepare(&#x27;SELECT COUNT(*) FROM tarjetas WHERE id_usuario = ?&#x27;);
+                $stmt-&gt;bind_param(&#x27;i&#x27;, $id_usuario_tarjeta);
+                $stmt-&gt;execute();
+                $stmt-&gt;bind_result($tarjetas_del_usuario);
+                $stmt-&gt;fetch();
+                $stmt-&gt;close();
+
+                if ($tarjetas_del_usuario == 0) {
+                    $stmt = $conn-&gt;prepare(&#x27;DELETE FROM usuarios WHERE id_usuario = ?&#x27;);
+                    $stmt-&gt;bind_param(&#x27;i&#x27;, $id_usuario_tarjeta);
+                    $stmt-&gt;execute();
+                    $usuario_borrado = ($stmt-&gt;affected_rows &gt; 0);
+                    $stmt-&gt;close();
+                }
+            }
+
+            if ($tarjeta_borrada &gt; 0) {
+                $conn-&gt;commit();
+                $detalle = $usuario_borrado ? &#x27; y su usuario&#x27; : &#x27;&#x27;;
+                $mensaje = &quot;&lt;div class=&#x27;alert alert-warning&#x27;&gt;Tarjeta $uid_mostrado$detalle eliminada correctamente.&lt;/div&gt;&quot;;
+            } else {
+                $conn-&gt;rollback();
+                $mensaje = &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;No se pudo eliminar la tarjeta: &quot; . htmlspecialchars($conn-&gt;error, ENT_QUOTES, &#x27;UTF-8&#x27;) . &quot;&lt;/div&gt;&quot;;
+            }
+        }
+    }
+}
+
+// Obtener Historial de Accesos
+$accesos = [];
+if ($conn &amp;&amp; empty($error_db)) {
+    $res = $conn-&gt;query(&quot;SELECT a.id_acceso, a.uid_leido, a.fecha_hora, a.resultado, a.motivo, a.nombre_usuario, l.nombre as lector, u.nombres, u.apellidos FROM accesos a LEFT JOIN lectores l ON a.id_lector = l.id_lector LEFT JOIN tarjetas t ON a.id_tarjeta = t.id_tarjeta LEFT JOIN usuarios u ON t.id_usuario = u.id_usuario ORDER BY a.fecha_hora DESC, a.id_acceso DESC LIMIT 50&quot;);
+    if ($res) {
+        while ($row = $res-&gt;fetch_assoc()) {
+            $accesos[] = $row;
+        }
+    }
+}
+
+// Obtener Tarjetas Registradas
+$tarjetas = [];
+$usuarios = [];
+if ($conn &amp;&amp; empty($error_db)) {
+    $res_t = $conn-&gt;query(&quot;SELECT t.id_tarjeta, t.uid, t.estado, t.asignada_en, u.nombres, u.apellidos FROM tarjetas t LEFT JOIN usuarios u ON t.id_usuario = u.id_usuario ORDER BY t.asignada_en DESC&quot;);
+    if ($res_t) {
+        while ($row = $res_t-&gt;fetch_assoc()) {
+            $tarjetas[] = $row;
+        }
+    }
+    $res_u = $conn-&gt;query(&quot;SELECT id_usuario, nombres, apellidos FROM usuarios&quot;);
+    if ($res_u) {
+        while ($row = $res_u-&gt;fetch_assoc()) {
+            $usuarios[] = $row;
+        }
+    }
+}
+?&gt;
+&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;es&quot;&gt;
+&lt;head&gt;
+    &lt;meta charset=&quot;UTF-8&quot;&gt;
+    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+    &lt;meta name=&quot;theme-color&quot; content=&quot;#050a0f&quot;&gt;
+    &lt;title&gt;SIS-ACCESS | Panel RFID · Ingeniería de Sistemas&lt;/title&gt;
+    &lt;link href=&quot;https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css&quot; rel=&quot;stylesheet&quot;&gt;
+    &lt;style&gt;
+        :root {
+            --bg: #050a0f;
+            --panel: #0b1620;
+            --line: rgba(0,229,255,.18);
+            --cyan: #00e5ff;
+            --green: #39ff14;
+            --amber: #ffb000;
+            --red: #ff4d6d;
+            --text: #e8fbff;
+            --muted: #6f8b98;
+        }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; min-height: 100%; }
+        body {
+            background:
+                radial-gradient(circle at 12% 8%, rgba(0,229,255,.10), transparent 32%),
+                radial-gradient(circle at 88% 92%, rgba(57,255,20,.06), transparent 30%),
+                linear-gradient(rgba(0,229,255,.035) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,229,255,.035) 1px, transparent 1px),
+                var(--bg);
+            background-size: auto, auto, 36px 36px, 36px 36px, auto;
+            color: var(--text);
+            font-family: &quot;Segoe UI&quot;, Consolas, monospace;
+            -webkit-text-size-adjust: 100%;
+        }
+        body::after {
+            content: &quot;&quot;;
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 9999;
+            background: repeating-linear-gradient(0deg, rgba(0,0,0,.10) 0, rgba(0,0,0,.10) 1px, transparent 1px, transparent 4px);
+            opacity: .12;
+        }
+        .mono, code { font-family: Consolas, &quot;Courier New&quot;, monospace; }
+        .navbar {
+            background: linear-gradient(90deg, #06121a, #0a1c26) !important;
+            border-bottom: 1px solid var(--line);
+            box-shadow: 0 0 24px rgba(0,229,255,.12);
+        }
+        .navbar-brand {
+            font-family: Consolas, monospace;
+            letter-spacing: .08em;
+            font-size: 1.05rem;
+            color: var(--cyan) !important;
+            text-shadow: 0 0 12px rgba(0,229,255,.5);
+        }
+        .dashboard { margin: 1.25rem 0; }
+        .stat {
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: linear-gradient(160deg, rgba(11,22,32,.95), rgba(6,13,19,.95));
+            padding: .85rem 1rem;
+            height: 100%;
+            box-shadow: inset 0 0 24px rgba(0,229,255,.03);
+        }
+        .stat-label {
+            display: block;
+            font-family: Consolas, monospace;
+            font-size: .68rem;
+            letter-spacing: .12em;
+            color: var(--muted);
+            margin-bottom: .35rem;
+        }
+        .stat-value {
+            display: block;
+            font-family: Consolas, monospace;
+            font-size: 1.05rem;
+            color: var(--cyan);
+            word-break: break-all;
+        }
+        .stat-value.ok { color: var(--green); text-shadow: 0 0 10px rgba(57,255,20,.35); }
+        .card {
+            background: linear-gradient(160deg, rgba(11,22,32,.96), rgba(7,14,20,.96)) !important;
+            border: 1px solid var(--line) !important;
+            border-radius: 10px !important;
+            box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 0 30px rgba(0,229,255,.03) !important;
+            margin-bottom: 1rem;
+            position: relative;
+            overflow: hidden;
+        }
+        .card::before {
+            content: &quot;&quot;;
+            position: absolute;
+            left: 0; top: 0;
+            width: 3px; height: 100%;
+            background: linear-gradient(var(--cyan), transparent);
+        }
+        .card:hover {
+            border-color: rgba(0,229,255,.45) !important;
+            box-shadow: 0 0 24px rgba(0,229,255,.12) !important;
+        }
+        .panel-heading {
+            background: rgba(0,229,255,.07) !important;
+            color: var(--cyan) !important;
+            border-bottom: 1px solid var(--line) !important;
+            font-family: Consolas, monospace;
+            text-transform: uppercase;
+            letter-spacing: .09em;
+            font-size: .8rem;
+            padding: .75rem 1rem;
+        }
+        .panel-heading.green { color: var(--green) !important; background: rgba(57,255,20,.06) !important; }
+        .panel-heading.amber { color: var(--amber) !important; background: rgba(255,176,0,.06) !important; }
+        .card-body { color: var(--text); }
+        .form-label {
+            font-family: Consolas, monospace;
+            font-size: .78rem;
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            color: var(--muted);
+        }
+        .form-control {
+            background: #07121a !important;
+            border: 1px solid rgba(0,229,255,.25) !important;
+            color: var(--text) !important;
+            font-family: Consolas, monospace;
+        }
+        .form-control:focus {
+            border-color: var(--cyan) !important;
+            box-shadow: 0 0 0 .2rem rgba(0,229,255,.15) !important;
+        }
+        .form-text { color: var(--muted) !important; }
+        .btn {
+            font-family: Consolas, monospace;
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            border-radius: 6px !important;
+        }
+        .btn-primary {
+            background: linear-gradient(90deg, #00b8d4, #00e5ff) !important;
+            border: 1px solid var(--cyan) !important;
+            color: #021018 !important;
+            font-weight: 700 !important;
+            box-shadow: 0 0 16px rgba(0,229,255,.25);
+        }
+        .btn-primary:hover { box-shadow: 0 0 26px rgba(0,229,255,.5) !important; }
+        .btn-danger {
+            background: transparent !important;
+            border: 1px solid rgba(255,77,109,.55) !important;
+            color: var(--red) !important;
+        }
+        .btn-danger:hover { background: rgba(255,77,109,.12) !important; }
+        .btn-light {
+            background: rgba(0,229,255,.08) !important;
+            border: 1px solid var(--line) !important;
+            color: var(--cyan) !important;
+        }
+        .table {
+            --bs-table-bg: transparent !important;
+            --bs-table-color: var(--text) !important;
+            color: var(--text) !important;
+            font-size: .92rem;
+            font-weight: 500;
+        }
+        .table thead th {
+            background: rgba(0,229,255,.06) !important;
+            color: var(--cyan) !important;
+            border-bottom: 1px solid var(--line) !important;
+            font-family: Consolas, monospace;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            font-size: .74rem;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+        .table td, .table th {
+            color: #e8fbff !important;
+            border-color: rgba(0,229,255,.14) !important;
+            vertical-align: middle;
+        }
+        .table-striped &gt; tbody &gt; tr:nth-of-type(odd) &gt; * { background-color: rgba(0,229,255,.045) !important; }
+        .table-hover &gt; tbody &gt; tr:hover &gt; * { background-color: rgba(0,229,255,.12) !important; }
+        .table code { color: #e8fbff !important; font-weight: 700; }
+        .badge-estado {
+            display: inline-block;
+            padding: .25em .55em;
+            border-radius: 4px;
+            font-family: Consolas, monospace;
+            font-size: .74rem;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            border: 1px solid;
+        }
+        .badge-estado.permitido {
+            color: var(--green);
+            border-color: rgba(57,255,20,.45);
+            background: rgba(57,255,20,.08);
+            box-shadow: 0 0 10px rgba(57,255,20,.15);
+        }
+        .badge-estado.denegado {
+            color: var(--red);
+            border-color: rgba(255,77,109,.45);
+            background: rgba(255,77,109,.08);
+            box-shadow: 0 0 10px rgba(255,77,109,.15);
+        }
+        .fila-nueva &gt; * { background-color: rgba(57,255,20,.16) !important; animation: destello 1.6s ease-out; }
+        .fila-actual &gt; * {
+            background: linear-gradient(90deg, rgba(57,255,20,.22), rgba(0,229,255,.08)) !important;
+            color: #ffffff !important;
+            font-weight: 700 !important;
+            border-top: 1px solid rgba(57,255,20,.55) !important;
+            border-bottom: 1px solid rgba(57,255,20,.55) !important;
+        }
+        .fila-actual &gt; *:first-child {
+            border-left: 3px solid var(--green) !important;
+            color: var(--green) !important;
+        }
+        .tabla-scroll {
+            max-height: 320px;
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-color: rgba(0,229,255,.35) transparent;
+            scrollbar-width: thin;
+        }
+        .alert { border-radius: 8px !important; font-family: Consolas, monospace; font-size: .85rem; }
+        .alert-danger { background: rgba(255,77,109,.10) !important; border-color: rgba(255,77,109,.4) !important; color: #ffb3c1 !important; }
+        .alert-warning { background: rgba(255,176,0,.08) !important; border-color: rgba(255,176,0,.35) !important; color: #ffd58a !important; }
+        .alert-success { background: rgba(57,255,20,.08) !important; border-color: rgba(57,255,20,.3) !important; color: #b9ffae !important; }
+        .text-muted { color: var(--muted) !important; }
+        .estado-alerta { color: var(--amber) !important; }
+        footer {
+            margin-top: 2.5rem;
+            padding: 2rem 1.5rem 1.5rem;
+            border-top: 1px solid var(--line);
+            font-family: Consolas, monospace;
+            color: var(--muted);
+            background: linear-gradient(180deg, rgba(0,229,255,.04), transparent);
+        }
+        .footer-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2rem;
+            max-width: 1320px;
+            margin: 0 auto 1.5rem;
+        }
+        .footer-col { flex: 1 1 240px; min-width: 210px; }
+        .footer-col h4 {
+            font-size: .76rem;
+            letter-spacing: .14em;
+            text-transform: uppercase;
+            color: var(--cyan);
+            margin: 0 0 .6rem;
+        }
+        .footer-brand {
+            font-size: 1.05rem;
+            font-weight: 700;
+            letter-spacing: .08em;
+            color: var(--text);
+            margin-bottom: .55rem;
+        }
+        .footer-brand span { color: var(--green); text-shadow: 0 0 12px rgba(57,255,20,.4); }
+        .footer-col p {
+            font-size: .74rem;
+            line-height: 1.55;
+            margin: 0;
+            color: var(--muted);
+        }
+        .footer-list { list-style: none; padding: 0; margin: 0; }
+        .footer-list li {
+            position: relative;
+            font-size: .74rem;
+            line-height: 1.6;
+            color: var(--muted);
+            padding-left: 1rem;
+        }
+        .footer-list li::before {
+            content: &quot;&gt;&quot;;
+            position: absolute;
+            left: 0;
+            color: var(--cyan);
+        }
+        .footer-member {
+            font-size: .82rem;
+            line-height: 1.35;
+            color: var(--text);
+            margin-bottom: .5rem;
+        }
+        .footer-member small {
+            display: block;
+            font-size: .66rem;
+            letter-spacing: .05em;
+            color: var(--muted);
+        }
+        .footer-bottom {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: .5rem 1.5rem;
+            max-width: 1320px;
+            margin: 0 auto;
+            padding-top: 1rem;
+            border-top: 1px solid var(--line);
+            font-size: .68rem;
+            color: var(--muted);
+        }
+        .footer-bottom .live { color: var(--green); }
+        .footer-dot {
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            margin-right: 6px;
+            border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 8px var(--green);
+            animation: pulso 1.6s infinite;
+        }
+        @keyframes pulso { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+        /* ---- Footer extendido con equipo y animaciones ---- */
+        footer {
+            margin-top: 3rem;
+            padding: 3.5rem 1.5rem 2.5rem;
+            min-height: 68vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            font-family: Consolas, monospace;
+            color: var(--muted);
+            border-top: 1px solid var(--line);
+            background:
+                radial-gradient(circle at 20% 0%, rgba(0,229,255,.08), transparent 45%),
+                radial-gradient(circle at 80% 100%, rgba(57,255,20,.07), transparent 45%),
+                linear-gradient(180deg, rgba(0,229,255,.04), transparent);
+        }
+        .footer-inner { width: 100%; max-width: 1320px; margin: 0 auto; }
+        .footer-hero { text-align: center; margin-bottom: 3rem; }
+        .footer-title {
+            font-size: 2rem;
+            letter-spacing: .18em;
+            text-transform: uppercase;
+            margin: 0 0 .5rem;
+            background: linear-gradient(90deg, var(--cyan), var(--green), var(--cyan));
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: brilloTexto 5s linear infinite;
+        }
+        @keyframes brilloTexto { to { background-position: 200% center; } }
+        .footer-sub { font-size: 1rem; color: var(--muted); margin: 0 auto; max-width: 760px; line-height: 1.6; }
+        .team { display: flex; flex-wrap: wrap; justify-content: center; gap: 3rem; margin-top: 2.5rem; }
+        .member-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 300px;
+            opacity: 0;
+            transform: translateY(30px);
+            transition: transform .6s ease, opacity .6s ease;
+        }
+        .footer-visible .member-card { opacity: 1; transform: translateY(0); }
+        .footer-visible .member-card:nth-child(2) { transition-delay: .15s; }
+        .avatar {
+            position: relative;
+            width: 175px;
+            height: 175px;
+            border-radius: 50%;
+            padding: 4px;
+            background: linear-gradient(135deg, var(--cyan), var(--green));
+            animation: flotar 4s ease-in-out infinite, aroGlow 3s ease-in-out infinite;
+        }
+        .member-card:nth-child(2) .avatar { animation-delay: .9s, 1.2s; }
+        .avatar img {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+            object-position: center 30%;
+            display: block;
+            filter: saturate(1.05) contrast(1.03);
+            transition: transform .4s ease;
+        }
+        .member-card:hover .avatar img { transform: scale(1.08); }
+        @keyframes flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        @keyframes aroGlow {
+            0%, 100% { box-shadow: 0 0 14px rgba(0,229,255,.35); }
+            50% { box-shadow: 0 0 30px rgba(57,255,20,.55); }
+        }
+        .member-name {
+            margin-top: 1.15rem;
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--text);
+            text-align: center;
+            line-height: 1.3;
+        }
+        .member-role { margin-top: .35rem; font-size: .88rem; letter-spacing: .06em; color: var(--cyan); text-align: center; }
+        .footer-mission {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2.5rem;
+            margin: 3rem 0 2.5rem;
+            padding-top: 2.5rem;
+            border-top: 1px solid var(--line);
+        }
+        .footer-mission .footer-col { flex: 1 1 260px; }
+        .footer-col h4 { font-size: .98rem; letter-spacing: .14em; text-transform: uppercase; color: var(--cyan); margin: 0 0 .8rem; }
+        .footer-col p, .footer-list li { font-size: .95rem; line-height: 1.7; color: var(--muted); }
+        .footer-col p { margin: 0 0 .8rem; }
+        .footer-col .lead { font-size: 1.06rem; color: var(--text); line-height: 1.7; }
+        .footer-list { list-style: none; padding: 0; margin: 0; }
+        .footer-list li { position: relative; padding-left: 1.2rem; margin-bottom: .45rem; }
+        .footer-list li::before {
+            content: &quot;&gt;&quot;;
+            position: absolute; left: 0;
+            color: var(--cyan);
+            animation: parpadeo 1.8s steps(2, start) infinite;
+        }
+        @keyframes parpadeo { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+        .footer-bottom {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: .6rem 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid var(--line);
+            font-size: .82rem;
+            color: var(--muted);
+        }
+        .footer-dot {
+            display: inline-block;
+            width: 9px; height: 9px;
+            margin-right: 7px;
+            border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 10px var(--green);
+            animation: pulso 1.6s infinite;
+        }
+        /* ---- Secciones apiladas y acordeones ---- */
+        .footer-sections { display: flex; flex-direction: column; gap: 2.6rem; margin: 3rem 0 2.5rem; }
+        .footer-block { padding-top: 2rem; border-top: 1px solid var(--line); }
+        .footer-block h4 {
+            display: inline-block;
+            position: relative;
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+            color: var(--cyan);
+            margin: 0 0 1rem;
+            animation: subir .8s ease both;
+        }
+        .footer-block h4::after {
+            content: &quot;&quot;;
+            display: block;
+            height: 3px;
+            width: 58px;
+            margin-top: .5rem;
+            border-radius: 3px;
+            background: linear-gradient(90deg, var(--cyan), var(--green));
+            background-size: 200% auto;
+            animation: brilloTexto 3s linear infinite;
+        }
+        .footer-block p { font-size: 1.08rem; line-height: 1.85; color: var(--muted); margin: 0 0 1rem; }
+        .footer-block .lead { font-size: 1.22rem; color: var(--text); line-height: 1.8; }
+        @keyframes subir { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+        .acordeon { display: flex; flex-direction: column; gap: .8rem; }
+        .item {
+            background: rgba(0,229,255,.04);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: .95rem 1.2rem;
+            transition: transform .3s ease, border-color .3s ease, box-shadow .3s ease, background .3s ease;
+        }
+        .item:hover { transform: translateX(6px); border-color: var(--cyan); box-shadow: 0 0 20px rgba(0,229,255,.15); }
+        .item[open] { border-color: var(--green); background: rgba(57,255,20,.05); box-shadow: 0 0 22px rgba(57,255,20,.12); }
+        .item summary {
+            cursor: pointer;
+            list-style: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            font-size: 1.14rem;
+            font-weight: 700;
+            letter-spacing: .02em;
+            color: var(--text);
+        }
+        .item summary::-webkit-details-marker { display: none; }
+        .item summary::after {
+            content: &quot;+&quot;;
+            font-size: 1.5rem;
+            line-height: 1;
+            color: var(--cyan);
+            transition: transform .3s ease, color .3s ease;
+        }
+        .item[open] summary::after { transform: rotate(45deg); color: var(--green); }
+        .item p {
+            margin: .8rem 0 0;
+            font-size: 1.02rem;
+            line-height: 1.75;
+            color: var(--muted);
+            animation: desplegar .35s ease both;
+        }
+        @keyframes desplegar { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+        .row { display: flex; flex-wrap: wrap; margin: 0 -.75rem; }
+        .row &gt; * { padding: 0 .75rem; }
+        .col-12 { flex: 0 0 100%; max-width: 100%; }
+        .col-6 { flex: 0 0 50%; max-width: 50%; }
+        .container-fluid { width: 100%; padding-left: 1rem; padding-right: 1rem; }
+        .my-3 { margin-top: 1rem !important; margin-bottom: 1rem !important; }
+        .mb-3 { margin-bottom: 1rem !important; }
+        .mb-0 { margin-bottom: 0 !important; }
+        .p-0 { padding: 0 !important; }
+        .text-uppercase { text-transform: uppercase !important; }
+        .text-center { text-align: center !important; }
+        .text-nowrap { white-space: nowrap !important; }
+        .small { font-size: .82rem !important; }
+        @media (min-width: 768px) {
+            .container-md { max-width: 1320px; margin-left: auto; margin-right: auto; }
+            .col-md-3 { flex: 0 0 25%; max-width: 25%; }
+            .col-md-4 { flex: 0 0 33.333333%; max-width: 33.333333%; }
+            .col-md-8 { flex: 0 0 66.666667%; max-width: 66.666667%; }
+            .card { margin-bottom: 20px; }
+        }
+        @media (max-width: 575.98px) {
+            .navbar-brand { font-size: .9rem; }
+            .panel-heading { font-size: .74rem; }
+            .tabla-scroll { max-height: 55vh; }
+            .table { font-size: .84rem; }
+            .table th, .table td { padding-left: .5rem; padding-right: .5rem; }
+            .table code { font-size: .9em; }
+            .stat-value { font-size: .9rem; }
+        }
+        @keyframes destello { 0% { background-color: rgba(57,255,20,.38); } 100% { background-color: rgba(57,255,20,.16); } }
+    &lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+    &lt;nav class=&quot;navbar navbar-dark px-2 px-sm-4 py-2 py-sm-3&quot;&gt;
+        &lt;span class=&quot;navbar-brand mb-0&quot;&gt;INGENIERÍA DE SISTEMAS&lt;/span&gt;
+    &lt;/nav&gt;
+    &lt;div class=&quot;container-fluid container-md my-3 my-sm-4 px-2 px-sm-4&quot;&gt;
+        &lt;?php if (!empty($error_db)) echo &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;$error_db&lt;/div&gt;&quot;; ?&gt;
+        &lt;?= $mensaje ?&gt;
+
+        &lt;section class=&quot;dashboard row g-3&quot;&gt;
+            &lt;div class=&quot;col-6 col-md-3&quot;&gt;
+                &lt;div class=&quot;stat&quot;&gt;
+                    &lt;span class=&quot;stat-label&quot;&gt;ESTADO DEL SISTEMA&lt;/span&gt;
+                    &lt;span class=&quot;stat-value ok&quot;&gt;OPERATIVO&lt;/span&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+            &lt;div class=&quot;col-6 col-md-3&quot;&gt;
+                &lt;div class=&quot;stat&quot;&gt;
+                    &lt;span class=&quot;stat-label&quot;&gt;BASE DE DATOS&lt;/span&gt;
+                    &lt;span class=&quot;stat-value&quot;&gt;MARIADB · REMOTA&lt;/span&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+            &lt;div class=&quot;col-6 col-md-3&quot;&gt;
+                &lt;div class=&quot;stat&quot;&gt;
+                    &lt;span class=&quot;stat-label&quot;&gt;ÚLTIMO UID LEÍDO&lt;/span&gt;
+                    &lt;span class=&quot;stat-value mono&quot; id=&quot;ultimo-uid&quot;&gt;&lt;?= !empty($accesos) ? htmlspecialchars($accesos[0][&#x27;uid_leido&#x27;], ENT_QUOTES, &#x27;UTF-8&#x27;) : &#x27;—&#x27; ?&gt;&lt;/span&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+            &lt;div class=&quot;col-6 col-md-3&quot;&gt;
+                &lt;div class=&quot;stat&quot;&gt;
+                    &lt;span class=&quot;stat-label&quot;&gt;TARJETAS REGISTRADAS&lt;/span&gt;
+                    &lt;span class=&quot;stat-value mono&quot; id=&quot;total-registros&quot;&gt;&lt;?= count($tarjetas) ?&gt;&lt;/span&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+        &lt;/section&gt;
+
+        &lt;div class=&quot;row g-3 g-md-4&quot;&gt;
+            &lt;!-- Formulario Agregar Tarjeta --&gt;
+            &lt;div class=&quot;col-12 col-md-4&quot;&gt;
+                &lt;div class=&quot;card&quot;&gt;
+                    &lt;div class=&quot;panel-heading cyan&quot;&gt;[ + ] Registrar / Agregar ID RFID&lt;/div&gt;
+                    &lt;div class=&quot;card-body&quot;&gt;
+                        &lt;form method=&quot;POST&quot;&gt;
+                            &lt;input type=&quot;hidden&quot; name=&quot;accion&quot; value=&quot;agregar&quot;&gt;
+                            &lt;div class=&quot;mb-3&quot;&gt;
+                                &lt;label class=&quot;form-label&quot;&gt;UID de Tarjeta / Llavero:&lt;/label&gt;
+                                &lt;input type=&quot;text&quot; class=&quot;form-control&quot; name=&quot;uid&quot; required placeholder=&quot;Ej: 8A6BEE8B&quot; value=&quot;8A6BEE8B&quot;&gt;
+                            &lt;/div&gt;
+                            &lt;div class=&quot;mb-3&quot;&gt;
+                                &lt;label class=&quot;form-label&quot; for=&quot;nombre_usuario&quot;&gt;Nombre del usuario:&lt;/label&gt;
+                                &lt;input type=&quot;text&quot; class=&quot;form-control text-uppercase&quot; id=&quot;nombre_usuario&quot; name=&quot;nombre_usuario&quot; required minlength=&quot;4&quot; maxlength=&quot;16&quot; list=&quot;lista_usuarios&quot; placeholder=&quot;Ej: juan perez&quot; autocomplete=&quot;off&quot; oninput=&quot;this.value = this.value.toUpperCase()&quot;&gt;
+                                &lt;datalist id=&quot;lista_usuarios&quot;&gt;
+                                    &lt;?php foreach ($usuarios as $u): ?&gt;
+                                        &lt;?php $nombreExistente = mb_strtoupper(trim($u[&#x27;nombres&#x27;] . &#x27; &#x27; . ($u[&#x27;apellidos&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;); ?&gt;
+                                        &lt;option value=&quot;&lt;?= htmlspecialchars($nombreExistente, ENT_QUOTES, &#x27;UTF-8&#x27;) ?&gt;&quot;&gt;&lt;/option&gt;
+                                    &lt;?php endforeach; ?&gt;
+                                &lt;/datalist&gt;
+                                &lt;div class=&quot;form-text&quot;&gt;Entre 4 y 16 caracteres (límite del LCD). Se guardará en MAYÚSCULAS.&lt;/div&gt;
+                            &lt;/div&gt;
+                            &lt;button type=&quot;submit&quot; class=&quot;btn btn-primary w-100&quot;&gt;Agregar ID&lt;/button&gt;
+                        &lt;/form&gt;
+                    &lt;/div&gt;
+                &lt;/div&gt;
+
+                &lt;!-- Lista de Tarjetas --&gt;
+                &lt;div class=&quot;card&quot;&gt;
+                    &lt;div class=&quot;panel-heading amber&quot;&gt;[ DB ] Tarjetas Registradas&lt;/div&gt;
+                    &lt;div class=&quot;card-body p-0&quot;&gt;
+                        &lt;div class=&quot;table-responsive tabla-scroll&quot;&gt;
+                            &lt;table class=&quot;table table-sm table-striped mb-0&quot;&gt;
+                                &lt;thead&gt;
+                                    &lt;tr&gt;
+                                        &lt;th&gt;UID&lt;/th&gt;
+                                        &lt;th&gt;Usuario&lt;/th&gt;
+                                        &lt;th&gt;Acción&lt;/th&gt;
+                                    &lt;/tr&gt;
+                                &lt;/thead&gt;
+                                &lt;tbody&gt;
+                                    &lt;?php foreach ($tarjetas as $t): ?&gt;
+                                    &lt;tr&gt;
+                                        &lt;td&gt;&lt;code&gt;&lt;?= $t[&#x27;uid&#x27;] ?&gt;&lt;/code&gt;&lt;/td&gt;
+                                        &lt;td&gt;&lt;?= mb_strtoupper(trim((string) ($t[&#x27;nombres&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;) ?: &#x27;SIN ASIGNAR&#x27; ?&gt;&lt;/td&gt;
+                                        &lt;td&gt;
+                                            &lt;form method=&quot;POST&quot; style=&quot;display:inline;&quot;&gt;
+                                                &lt;input type=&quot;hidden&quot; name=&quot;accion&quot; value=&quot;quitar&quot;&gt;
+                                                &lt;input type=&quot;hidden&quot; name=&quot;id_tarjeta&quot; value=&quot;&lt;?= $t[&#x27;id_tarjeta&#x27;] ?&gt;&quot;&gt;
+                                                &lt;button type=&quot;submit&quot; class=&quot;btn btn-danger btn-sm&quot; onclick=&quot;return confirm(&#x27;¿Quitar tarjeta?&#x27;);&quot;&gt;Quitar&lt;/button&gt;
+                                            &lt;/form&gt;
+                                        &lt;/td&gt;
+                                    &lt;/tr&gt;
+                                    &lt;?php endforeach; ?&gt;
+                                &lt;/tbody&gt;
+                            &lt;/table&gt;
+                        &lt;/div&gt;
+                    &lt;/div&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+
+            &lt;!-- Historial de Accesos --&gt;
+            &lt;div class=&quot;col-12 col-md-8&quot;&gt;
+                &lt;div class=&quot;card&quot;&gt;
+                    &lt;div class=&quot;panel-heading green d-flex justify-content-between align-items-center gap-2&quot;&gt;
+                        &lt;span&gt;Historial de Accesos en Tiempo Real&lt;/span&gt;
+                        &lt;div class=&quot;d-flex align-items-center gap-2&quot;&gt;
+                            &lt;small id=&quot;estado-tiempo-real&quot; class=&quot;text-muted&quot;&gt;Conectando...&lt;/small&gt;
+                            &lt;button class=&quot;btn btn-light btn-sm text-nowrap&quot; onclick=&quot;actualizarAccesos();&quot;&gt;↻ Actualizar&lt;/button&gt;
+                        &lt;/div&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;card-body p-0&quot;&gt;
+                        &lt;p class=&quot;small text-muted d-md-none mb-1 px-3&quot;&gt;Desliza la tabla para ver todas las columnas →&lt;/p&gt;
+                        &lt;div class=&quot;table-responsive tabla-scroll&quot;&gt;
+                            &lt;table class=&quot;table table-sm table-striped table-hover mb-0&quot;&gt;
+                                &lt;thead class=&quot;table-dark&quot;&gt;
+                                    &lt;tr&gt;
+                                        &lt;th&gt;ID&lt;/th&gt;
+                                        &lt;th&gt;Fecha / Hora&lt;/th&gt;
+                                        &lt;th&gt;UID Leído&lt;/th&gt;
+                                        &lt;th&gt;Usuario&lt;/th&gt;
+                                        &lt;th&gt;Lector&lt;/th&gt;
+                                        &lt;th&gt;Resultado&lt;/th&gt;
+                                        &lt;th&gt;Motivo&lt;/th&gt;
+                                    &lt;/tr&gt;
+                                &lt;/thead&gt;
+                                &lt;tbody id=&quot;cuerpo-accesos&quot;&gt;
+                                    &lt;?php if (empty($accesos)): ?&gt;
+                                    &lt;tr&gt;&lt;td colspan=&quot;7&quot; class=&quot;text-center py-3&quot;&gt;No hay registros de accesos todavía.&lt;/td&gt;&lt;/tr&gt;
+                                    &lt;?php else: ?&gt;
+                                        &lt;?php foreach ($accesos as $indice =&gt; $a): ?&gt;
+                                        &lt;?php
+                                        $nombreAcceso = mb_strtoupper(trim((string) ($a[&#x27;nombre_usuario&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;);
+                                        if ($nombreAcceso === &#x27;&#x27;) {
+                                            $nombreAcceso = mb_strtoupper(trim((string) ($a[&#x27;nombres&#x27;] ?? &#x27;&#x27;) . &#x27; &#x27; . (string) ($a[&#x27;apellidos&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;);
+                                        }
+                                        ?&gt;
+                                        &lt;tr class=&quot;&lt;?= $indice === 0 ? &#x27;fila-actual&#x27; : &#x27;&#x27; ?&gt;&quot;&gt;
+                                            &lt;td&gt;&lt;?= $a[&#x27;id_acceso&#x27;] ?&gt;&lt;/td&gt;
+                                            &lt;td&gt;&lt;?= $a[&#x27;fecha_hora&#x27;] ?&gt;&lt;/td&gt;
+                                            &lt;td&gt;&lt;code&gt;&lt;?= $a[&#x27;uid_leido&#x27;] ?&gt;&lt;/code&gt;&lt;/td&gt;
+                                            &lt;td&gt;&lt;?= $nombreAcceso !== &#x27;&#x27; ? $nombreAcceso : &#x27;DESCONOCIDO&#x27; ?&gt;&lt;/td&gt;
+                                            &lt;td&gt;&lt;?= $a[&#x27;lector&#x27;] ?? &#x27;Principal&#x27; ?&gt;&lt;/td&gt;
+                                            &lt;td&gt;
+                                                &lt;?php if ($a[&#x27;resultado&#x27;] == &#x27;permitido&#x27;): ?&gt;
+                                                    &lt;span class=&quot;badge-estado permitido&quot;&gt;Permitido&lt;/span&gt;
+                                                 &lt;?php else: ?&gt;
+                                                     &lt;span class=&quot;badge-estado denegado&quot;&gt;Denegado&lt;/span&gt;
+                                                &lt;?php endif; ?&gt;
+                                            &lt;/td&gt;
+                                            &lt;td&gt;&lt;?= $a[&#x27;motivo&#x27;] ?: &#x27;-&#x27; ?&gt;&lt;/td&gt;
+                                        &lt;/tr&gt;
+                                        &lt;?php endforeach; ?&gt;
+                                    &lt;?php endif; ?&gt;
+                                &lt;/tbody&gt;
+                            &lt;/table&gt;
+                        &lt;/div&gt;
+                    &lt;/div&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+        &lt;/div&gt;
+    &lt;/div&gt;
+    &lt;script&gt;
+    (function () {
+        const cuerpo = document.getElementById(&#x27;cuerpo-accesos&#x27;);
+        const estado = document.getElementById(&#x27;estado-tiempo-real&#x27;);
+        let ultimoId = 0;
+        let primerCiclo = true;
+
+        function celda(texto) {
+            const td = document.createElement(&#x27;td&#x27;);
+            td.textContent = texto === null || texto === undefined ? &#x27;&#x27; : texto;
+            return td;
+        }
+
+        function dibujar(accesos) {
+            if (!Array.isArray(accesos)) return;
+            cuerpo.replaceChildren();
+
+            if (accesos.length === 0) {
+                const tr = document.createElement(&#x27;tr&#x27;);
+                const td = celda(&#x27;No hay registros de accesos todavía.&#x27;);
+                td.colSpan = 7;
+                td.className = &#x27;text-center py-3&#x27;;
+                tr.appendChild(td);
+                cuerpo.appendChild(tr);
+                return;
+            }
+
+            accesos.forEach(function (a, indice) {
+                const tr = document.createElement(&#x27;tr&#x27;);
+                const clases = [];
+                if (indice === 0) clases.push(&#x27;fila-actual&#x27;);
+                if (!primerCiclo &amp;&amp; Number(a.id_acceso) &gt; ultimoId) clases.push(&#x27;fila-nueva&#x27;);
+                if (clases.length) tr.className = clases.join(&#x27; &#x27;);
+                tr.appendChild(celda(a.id_acceso));
+                tr.appendChild(celda(a.fecha_hora));
+
+                const uidTd = document.createElement(&#x27;td&#x27;);
+                const code = document.createElement(&#x27;code&#x27;);
+                code.textContent = a.uid_leido;
+                uidTd.appendChild(code);
+                tr.appendChild(uidTd);
+
+                tr.appendChild(celda(a.persona || &#x27;DESCONOCIDO&#x27;));
+                tr.appendChild(celda(a.lector || &#x27;Principal&#x27;));
+
+                const resultadoTd = document.createElement(&#x27;td&#x27;);
+                const badge = document.createElement(&#x27;span&#x27;);
+                badge.className = &#x27;badge-estado &#x27; + (a.resultado === &#x27;permitido&#x27; ? &#x27;permitido&#x27; : &#x27;denegado&#x27;);
+                badge.textContent = a.resultado === &#x27;permitido&#x27; ? &#x27;Permitido&#x27; : &#x27;Denegado&#x27;;
+                resultadoTd.appendChild(badge);
+                tr.appendChild(resultadoTd);
+
+                tr.appendChild(celda(a.motivo || &#x27;-&#x27;));
+                cuerpo.appendChild(tr);
+            });
+
+            document.getElementById(&#x27;ultimo-uid&#x27;).textContent = accesos[0].uid_leido || &#x27;—&#x27;;
+            ultimoId = Math.max.apply(null, accesos.map(function (a) { return Number(a.id_acceso) || 0; }));
+            primerCiclo = false;
+        }
+
+        function actualizar() {
+            fetch(&#x27;api_accesos.php&#x27;, { cache: &#x27;no-store&#x27; })
+                .then(function (r) {
+                    if (!r.ok) throw new Error(&#x27;HTTP &#x27; + r.status);
+                    return r.json();
+                })
+                .then(function (datos) {
+                    dibujar(datos.accesos);
+                    estado.textContent = &#x27;Actualizado &#x27; + new Date().toLocaleTimeString();
+                    estado.className = &#x27;text-muted&#x27;;
+                })
+                .catch(function () {
+                    estado.textContent = &#x27;Sin conexión, reintentando...&#x27;;
+                    estado.className = &#x27;estado-alerta&#x27;;
+                });
+        }
+
+        window.actualizarAccesos = actualizar;
+        actualizar();
+        setInterval(actualizar, 1500);
+    })();
+    &lt;/script&gt;
+    &lt;footer id=&quot;pie-sitio&quot;&gt;
+        &lt;div class=&quot;footer-inner&quot;&gt;
+            &lt;div class=&quot;footer-hero&quot;&gt;
+                &lt;h3 class=&quot;footer-title&quot;&gt;Nuestro Equipo&lt;/h3&gt;
+                &lt;p class=&quot;footer-sub&quot;&gt;Sistema de registro de usuarios y control de acceso RFID, desarrollado como proyecto para la feria de Ingeniería de Sistemas.&lt;/p&gt;
+                &lt;div class=&quot;team&quot;&gt;
+                    &lt;div class=&quot;member-card&quot;&gt;
+                        &lt;div class=&quot;avatar&quot;&gt;&lt;img src=&quot;Matias.jpeg&quot; alt=&quot;Matías Manuel Guerrero Acuña&quot;&gt;&lt;/div&gt;
+                        &lt;div class=&quot;member-name&quot;&gt;Matías Manuel Guerrero Acuña&lt;/div&gt;
+                        &lt;div class=&quot;member-role&quot;&gt;Desarrollo web y sistemas digitales&lt;/div&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;member-card&quot;&gt;
+                        &lt;div class=&quot;avatar&quot;&gt;&lt;img src=&quot;Gonzalo.jpeg&quot; alt=&quot;Gonzalo Fernando Barrientos López&quot;&gt;&lt;/div&gt;
+                        &lt;div class=&quot;member-name&quot;&gt;Gonzalo Fernando Barrientos López&lt;/div&gt;
+                        &lt;div class=&quot;member-role&quot;&gt;Base de datos e integración&lt;/div&gt;
+                    &lt;/div&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+
+            &lt;div class=&quot;footer-sections&quot;&gt;
+                &lt;section class=&quot;footer-block&quot;&gt;
+                    &lt;h4&gt;Motivo del proyecto&lt;/h4&gt;
+                    &lt;p class=&quot;lead&quot;&gt;Registrar a los usuarios para un control de acceso eficiente: autorizar la entrada de personas y clientes, optimizar su flujo y mejorar los registros de tiempo con total trazabilidad de cada ingreso.&lt;/p&gt;
+                    &lt;p&gt;El sistema nace de la necesidad de ordenar y automatizar el ingreso a un espacio, reemplazando el control manual por una identificación con tarjetas RFID. Cada lectura queda guardada con fecha y hora, lo que permite saber quién entró, cuándo y con qué resultado, y así detectar patrones, medir tiempos de permanencia y respaldar la toma de decisiones.&lt;/p&gt;
+                    &lt;p&gt;Además de mejorar la seguridad, el proyecto optimiza la experiencia de las personas: el acceso es rápido, sin filas ni registros en papel, y la información se actualiza en tiempo real tanto en el panel local como en la web. Esto reduce errores, ahorra tiempo y genera un historial confiable y auditable.&lt;/p&gt;
+                    &lt;p&gt;Finalmente, este desarrollo es nuestra práctica profesional: integramos hardware (Arduino), software (PHP y Python), bases de datos y despliegue en la nube, aplicando en un caso real lo aprendido en desarrollo web, bases de datos y sistemas digitales.&lt;/p&gt;
+                &lt;/section&gt;
+
+                &lt;section class=&quot;footer-block&quot;&gt;
+                    &lt;h4&gt;¿Qué resuelve?&lt;/h4&gt;
+                    &lt;div class=&quot;acordeon&quot;&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Registro de usuarios y tarjetas RFID&lt;/summary&gt;
+                            &lt;p&gt;Permite dar de alta a cada persona y vincularle una tarjeta RFID única, guardando sus datos en la base de datos para identificarla en cada ingreso.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Autorización o denegación en tiempo real&lt;/summary&gt;
+                            &lt;p&gt;Al pasar la tarjeta, el sistema consulta al instante si está activa y si el usuario puede entrar; muestra el resultado en el LCD y acciona la puerta.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Optimización del flujo de personas y clientes&lt;/summary&gt;
+                            &lt;p&gt;Agiliza el paso de las personas evitando registros manuales y filas, lo que mejora la atención y el orden en la entrada.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Mejora de los registros de tiempo y auditoría&lt;/summary&gt;
+                            &lt;p&gt;Cada acceso se guarda con fecha y hora exactas, creando un historial confiable que sirve para controlar horarios y revisar incidencias.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Control seguro y ordenado de los accesos&lt;/summary&gt;
+                            &lt;p&gt;Centraliza la información y evita ingresos no autorizados, manteniendo la seguridad del espacio y la trazabilidad de cada movimiento.&lt;/p&gt;
+                        &lt;/details&gt;
+                    &lt;/div&gt;
+                &lt;/section&gt;
+
+                &lt;section class=&quot;footer-block&quot;&gt;
+                    &lt;h4&gt;Tecnologías&lt;/h4&gt;
+                    &lt;div class=&quot;acordeon&quot;&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Arduino UNO + lector RC522&lt;/summary&gt;
+                            &lt;p&gt;El Arduino es el microcontrolador que coordina todo; el RC522 es el módulo que lee las tarjetas RFID a 13.56 MHz y entrega su identificador único (UID).&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;LCD I2C, servo, LEDs y buzzer&lt;/summary&gt;
+                            &lt;p&gt;El LCD muestra mensajes al usuario, el servo abre y cierra la puerta, y los LEDs y el buzzer indican con luz y sonido si el acceso fue permitido o denegado.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;MariaDB / MySQL (base de datos)&lt;/summary&gt;
+                            &lt;p&gt;Almacena usuarios, tarjetas y el historial de accesos; es el núcleo donde se decide la autorización y se conserva toda la información del sistema.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;PHP y Python (panel y puente)&lt;/summary&gt;
+                            &lt;p&gt;PHP da vida al panel web con el historial en tiempo real; Python actúa como puente entre el Arduino y la base de datos, y sincroniza las lecturas con la nube.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Tailscale e InfinityFree (despliegue)&lt;/summary&gt;
+                            &lt;p&gt;Tailscale conecta de forma segura la laptop con la base de datos remota, e InfinityFree publica el panel en internet para consultarlo desde cualquier lugar.&lt;/p&gt;
+                        &lt;/details&gt;
+                    &lt;/div&gt;
+                &lt;/section&gt;
+            &lt;/div&gt;
+
+            &lt;div class=&quot;footer-bottom&quot;&gt;
+                &lt;span&gt;&amp;copy; &lt;?php echo date(&#x27;Y&#x27;); ?&gt; SIS-ACCESS · INGENIERÍA DE SISTEMAS&lt;/span&gt;
+                &lt;span&gt;ARDUINO UNO · RC522 · MARIADB · INFINITYFREE&lt;/span&gt;
+                &lt;span class=&quot;live&quot;&gt;&lt;span class=&quot;footer-dot&quot;&gt;&lt;/span&gt;Hora local: &lt;span id=&quot;reloj-footer&quot;&gt;--:--:--&lt;/span&gt;&lt;/span&gt;
+            &lt;/div&gt;
+        &lt;/div&gt;
+    &lt;/footer&gt;
+    &lt;script&gt;
+    (function () {
+        const reloj = document.getElementById(&#x27;reloj-footer&#x27;);
+        function tick() {
+            if (reloj) reloj.textContent = new Date().toLocaleTimeString();
+        }
+        tick();
+        setInterval(tick, 1000);
+
+        const pie = document.getElementById(&#x27;pie-sitio&#x27;);
+        if (pie &amp;&amp; &#x27;IntersectionObserver&#x27; in window) {
+            const observador = new IntersectionObserver(function (entradas) {
+                entradas.forEach(function (e) {
+                    if (e.isIntersecting) {
+                        pie.classList.add(&#x27;footer-visible&#x27;);
+                        observador.disconnect();
+                    }
+                });
+            }, { threshold: 0.15 });
+            observador.observe(pie);
+        } else if (pie) {
+            pie.classList.add(&#x27;footer-visible&#x27;);
+        }
+    })();
+    &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</code></pre></section><section class='file-panel' id='panel-6'><div class='file-head'><div class='name'>api_accesos.php (local)</div><button class='copy' data-target='panel-6'>Copiar</button></div><pre><code>&lt;?php
+header(&#x27;Content-Type: application/json; charset=utf-8&#x27;);
+header(&#x27;Cache-Control: no-store, no-cache, must-revalidate, max-age=0&#x27;);
+
+$host = &#x27;<IP_TAILSCALE>&#x27;;
+$db   = &#x27;proyecto_acceso&#x27;;
+$user = &#x27;puente&#x27;;
+$pass = &#x27;********&#x27;;
+
+mysqli_report(MYSQLI_REPORT_OFF);
+$conn = mysqli_init();
+mysqli_options($conn, MYSQLI_OPT_CONNECT_TIMEOUT, 2);
+@mysqli_real_connect($conn, $host, $user, $pass, $db, 3306);
+if ($conn-&gt;connect_error) {
+    $conn = mysqli_init();
+    mysqli_options($conn, MYSQLI_OPT_CONNECT_TIMEOUT, 2);
+    @mysqli_real_connect($conn, &#x27;127.0.0.1&#x27;, &#x27;root&#x27;, &#x27;&#x27;, $db, 3306);
+}
+
+if (!$conn || $conn-&gt;connect_error) {
+    http_response_code(503);
+    echo json_encode([&#x27;error&#x27; =&gt; &#x27;Sin conexion con la base de datos&#x27;], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$conn-&gt;set_charset(&#x27;utf8mb4&#x27;);
+
+$sql = &quot;SELECT a.id_acceso, a.fecha_hora, a.uid_leido, a.resultado, a.motivo, &quot;
+     . &quot;COALESCE(l.nombre, &#x27;Principal&#x27;) AS lector, &quot;
+     . &quot;COALESCE(NULLIF(TRIM(a.nombre_usuario), &#x27;&#x27;), &quot;
+     . &quot;TRIM(CONCAT(COALESCE(u.nombres, &#x27;&#x27;), &#x27; &#x27;, COALESCE(u.apellidos, &#x27;&#x27;)))) AS persona &quot;
+     . &quot;FROM accesos a &quot;
+     . &quot;LEFT JOIN lectores l ON a.id_lector = l.id_lector &quot;
+     . &quot;LEFT JOIN tarjetas t ON a.id_tarjeta = t.id_tarjeta &quot;
+     . &quot;LEFT JOIN usuarios u ON t.id_usuario = u.id_usuario &quot;
+     . &quot;ORDER BY a.fecha_hora DESC, a.id_acceso DESC LIMIT 50&quot;;
+
+$res = $conn-&gt;query($sql);
+$accesos = [];
+if ($res) {
+    while ($row = $res-&gt;fetch_assoc()) {
+        $row[&#x27;id_acceso&#x27;] = (int) $row[&#x27;id_acceso&#x27;];
+        $row[&#x27;persona&#x27;] = mb_strtoupper(trim($row[&#x27;persona&#x27;]), &#x27;UTF-8&#x27;);
+        $accesos[] = $row;
+    }
+}
+
+echo json_encode([&#x27;accesos&#x27; =&gt; $accesos], JSON_UNESCAPED_UNICODE);
+</code></pre></section><section class='file-panel' id='panel-7'><div class='file-head'><div class='name'>index.php (nube)</div><button class='copy' data-target='panel-7'>Copiar</button></div><pre><code>&lt;?php
+// Base de datos remota MariaDB (principal) con respaldo local
+require __DIR__ . &#x27;/config.php&#x27;;
+
+mysqli_report(MYSQLI_REPORT_OFF);
+$conn = mysqli_init();
+mysqli_options($conn, MYSQLI_OPT_CONNECT_TIMEOUT, 2);
+@mysqli_real_connect($conn, $host, $user, $pass, $db, 3306);
+if ($conn-&gt;connect_error) {
+    $conn = mysqli_init();
+    mysqli_options($conn, MYSQLI_OPT_CONNECT_TIMEOUT, 2);
+    @mysqli_real_connect($conn, &#x27;127.0.0.1&#x27;, &#x27;root&#x27;, &#x27;&#x27;, $db, 3306);
+}
+if ($conn-&gt;connect_error) {
+    $error_db = &#x27;Error de conexión con la base de datos: &#x27; . $conn-&gt;connect_error;
+    $conn = null;
+}
+
+$mensaje = &#x27;&#x27;;
+
+
+// Manejar Agregar Tarjeta
+if (isset($_POST[&#x27;accion&#x27;]) &amp;&amp; $_POST[&#x27;accion&#x27;] === &#x27;agregar&#x27; &amp;&amp; $conn) {
+    $nuevo_uid = mb_strtoupper(trim((string) ($_POST[&#x27;uid&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;);
+    $nombre_usuario = mb_strtoupper(trim((string) ($_POST[&#x27;nombre_usuario&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;);
+    $nombre_usuario = preg_replace(&#x27;/\s+/u&#x27;, &#x27; &#x27;, $nombre_usuario);
+    if (mb_strlen($nombre_usuario, &#x27;UTF-8&#x27;) &gt; 16) {
+        $nombre_usuario = mb_substr($nombre_usuario, 0, 16, &#x27;UTF-8&#x27;);
+    }
+    $longitudNombre = mb_strlen($nombre_usuario, &#x27;UTF-8&#x27;);
+
+    if ($nuevo_uid === &#x27;&#x27; || $nombre_usuario === &#x27;&#x27;) {
+        $mensaje = &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;Escribe el UID y el nombre del usuario.&lt;/div&gt;&quot;;
+    } elseif ($longitudNombre &lt; 4) {
+        $mensaje = &quot;&lt;div class=&#x27;alert alert-warning&#x27;&gt;El nombre del usuario debe tener entre 4 y 16 caracteres.&lt;/div&gt;&quot;;
+    } else {
+        $id_usuario = 0;
+
+        $stmt = $conn-&gt;prepare(&#x27;SELECT id_usuario FROM usuarios WHERE UPPER(nombres) = ? LIMIT 1&#x27;);
+        if ($stmt) {
+            $stmt-&gt;bind_param(&#x27;s&#x27;, $nombre_usuario);
+            $stmt-&gt;execute();
+            $stmt-&gt;bind_result($id_encontrado);
+            if ($stmt-&gt;fetch()) {
+                $id_usuario = (int) $id_encontrado;
+            }
+            $stmt-&gt;close();
+        }
+
+        if ($id_usuario === 0) {
+            $stmt = $conn-&gt;prepare(&quot;INSERT INTO usuarios (nombres, apellidos, rol, activo) VALUES (?, &#x27;&#x27;, &#x27;estudiante&#x27;, 1)&quot;);
+            if ($stmt) {
+                $stmt-&gt;bind_param(&#x27;s&#x27;, $nombre_usuario);
+                if ($stmt-&gt;execute()) {
+                    $id_usuario = (int) $conn-&gt;insert_id;
+                    $codigo = &#x27;U&#x27; . str_pad((string) $id_usuario, 3, &#x27;0&#x27;, STR_PAD_LEFT);
+                    $conn-&gt;query(&quot;UPDATE usuarios SET codigo = &#x27;$codigo&#x27; WHERE id_usuario = $id_usuario&quot;);
+                }
+                $stmt-&gt;close();
+            }
+        }
+
+        if ($id_usuario === 0) {
+            $mensaje = &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;No se pudo guardar el usuario. Inténtalo de nuevo.&lt;/div&gt;&quot;;
+        } else {
+            $nombre_mostrado = htmlspecialchars($nombre_usuario, ENT_QUOTES, &#x27;UTF-8&#x27;);
+
+            $stmt = $conn-&gt;prepare(&#x27;SELECT id_tarjeta FROM tarjetas WHERE uid = ? LIMIT 1&#x27;);
+            $existe = false;
+            if ($stmt) {
+                $stmt-&gt;bind_param(&#x27;s&#x27;, $nuevo_uid);
+                $stmt-&gt;execute();
+                $stmt-&gt;bind_result($id_tarjeta_existente);
+                $existe = (bool) $stmt-&gt;fetch();
+                $stmt-&gt;close();
+            }
+
+            if ($existe) {
+                $stmt = $conn-&gt;prepare(&quot;UPDATE tarjetas SET id_usuario = ?, estado = &#x27;activa&#x27; WHERE uid = ?&quot;);
+                if ($stmt) {
+                    $stmt-&gt;bind_param(&#x27;is&#x27;, $id_usuario, $nuevo_uid);
+                    $accion_ok = $stmt-&gt;execute();
+                    $stmt-&gt;close();
+                } else {
+                    $accion_ok = false;
+                }
+                $mensaje = $accion_ok
+                    ? &quot;&lt;div class=&#x27;alert alert-success&#x27;&gt;Tarjeta $nuevo_uid actualizada y asignada a $nombre_mostrado.&lt;/div&gt;&quot;
+                    : &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;No se pudo actualizar la tarjeta.&lt;/div&gt;&quot;;
+            } else {
+                $stmt = $conn-&gt;prepare(&quot;INSERT INTO tarjetas (uid, id_usuario, estado) VALUES (?, ?, &#x27;activa&#x27;)&quot;);
+                if ($stmt) {
+                    $stmt-&gt;bind_param(&#x27;si&#x27;, $nuevo_uid, $id_usuario);
+                    $accion_ok = $stmt-&gt;execute();
+                    $stmt-&gt;close();
+                } else {
+                    $accion_ok = false;
+                }
+                $mensaje = $accion_ok
+                    ? &quot;&lt;div class=&#x27;alert alert-success&#x27;&gt;Tarjeta $nuevo_uid agregada y asignada a $nombre_mostrado.&lt;/div&gt;&quot;
+                    : &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;Error al agregar la tarjeta: &quot; . htmlspecialchars($conn-&gt;error, ENT_QUOTES, &#x27;UTF-8&#x27;) . &quot;&lt;/div&gt;&quot;;
+            }
+        }
+    }
+}
+
+// Manejar Quitar / Desactivar Tarjeta
+if (isset($_POST[&#x27;accion&#x27;]) &amp;&amp; $_POST[&#x27;accion&#x27;] === &#x27;quitar&#x27; &amp;&amp; $conn) {
+    $tarjeta_id = intval($_POST[&#x27;id_tarjeta&#x27;] ?? 0);
+    if ($tarjeta_id &gt; 0) {
+        $conn-&gt;begin_transaction();
+
+        $stmt = $conn-&gt;prepare(&#x27;SELECT id_usuario, uid FROM tarjetas WHERE id_tarjeta = ?&#x27;);
+        $stmt-&gt;bind_param(&#x27;i&#x27;, $tarjeta_id);
+        $stmt-&gt;execute();
+        $stmt-&gt;bind_result($id_usuario_tarjeta, $uid_eliminada);
+        $encontrada = $stmt-&gt;fetch();
+        $stmt-&gt;close();
+
+        if (!$encontrada) {
+            $conn-&gt;rollback();
+            $mensaje = &quot;&lt;div class=&#x27;alert alert-warning&#x27;&gt;La tarjeta ya no existe.&lt;/div&gt;&quot;;
+        } else {
+            $uid_mostrado = htmlspecialchars($uid_eliminada, ENT_QUOTES, &#x27;UTF-8&#x27;);
+            $conn-&gt;query(&quot;UPDATE accesos SET id_tarjeta = NULL WHERE id_tarjeta = $tarjeta_id&quot;);
+            $conn-&gt;query(&quot;DELETE FROM tarjetas WHERE id_tarjeta = $tarjeta_id&quot;);
+            $tarjeta_borrada = $conn-&gt;affected_rows;
+
+            $usuario_borrado = false;
+            if ($tarjeta_borrada &gt; 0 &amp;&amp; $id_usuario_tarjeta &gt; 0) {
+                $stmt = $conn-&gt;prepare(&#x27;SELECT COUNT(*) FROM tarjetas WHERE id_usuario = ?&#x27;);
+                $stmt-&gt;bind_param(&#x27;i&#x27;, $id_usuario_tarjeta);
+                $stmt-&gt;execute();
+                $stmt-&gt;bind_result($tarjetas_del_usuario);
+                $stmt-&gt;fetch();
+                $stmt-&gt;close();
+
+                if ($tarjetas_del_usuario == 0) {
+                    $stmt = $conn-&gt;prepare(&#x27;DELETE FROM usuarios WHERE id_usuario = ?&#x27;);
+                    $stmt-&gt;bind_param(&#x27;i&#x27;, $id_usuario_tarjeta);
+                    $stmt-&gt;execute();
+                    $usuario_borrado = ($stmt-&gt;affected_rows &gt; 0);
+                    $stmt-&gt;close();
+                }
+            }
+
+            if ($tarjeta_borrada &gt; 0) {
+                $conn-&gt;commit();
+                $detalle = $usuario_borrado ? &#x27; y su usuario&#x27; : &#x27;&#x27;;
+                $mensaje = &quot;&lt;div class=&#x27;alert alert-warning&#x27;&gt;Tarjeta $uid_mostrado$detalle eliminada correctamente.&lt;/div&gt;&quot;;
+            } else {
+                $conn-&gt;rollback();
+                $mensaje = &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;No se pudo eliminar la tarjeta: &quot; . htmlspecialchars($conn-&gt;error, ENT_QUOTES, &#x27;UTF-8&#x27;) . &quot;&lt;/div&gt;&quot;;
+            }
+        }
+    }
+}
+
+// Obtener Historial de Accesos
+$accesos = [];
+if ($conn &amp;&amp; empty($error_db)) {
+    $res = $conn-&gt;query(&quot;SELECT a.id_acceso, a.uid_leido, a.fecha_hora, a.resultado, a.motivo, a.nombre_usuario, l.nombre as lector, u.nombres, u.apellidos FROM accesos a LEFT JOIN lectores l ON a.id_lector = l.id_lector LEFT JOIN tarjetas t ON a.id_tarjeta = t.id_tarjeta LEFT JOIN usuarios u ON t.id_usuario = u.id_usuario ORDER BY a.fecha_hora DESC, a.id_acceso DESC LIMIT 50&quot;);
+    if ($res) {
+        while ($row = $res-&gt;fetch_assoc()) {
+            $accesos[] = $row;
+        }
+    }
+}
+
+// Obtener Tarjetas Registradas
+$tarjetas = [];
+$usuarios = [];
+if ($conn &amp;&amp; empty($error_db)) {
+    $res_t = $conn-&gt;query(&quot;SELECT t.id_tarjeta, t.uid, t.estado, t.asignada_en, u.nombres, u.apellidos FROM tarjetas t LEFT JOIN usuarios u ON t.id_usuario = u.id_usuario ORDER BY t.asignada_en DESC&quot;);
+    if ($res_t) {
+        while ($row = $res_t-&gt;fetch_assoc()) {
+            $tarjetas[] = $row;
+        }
+    }
+    $res_u = $conn-&gt;query(&quot;SELECT id_usuario, nombres, apellidos FROM usuarios&quot;);
+    if ($res_u) {
+        while ($row = $res_u-&gt;fetch_assoc()) {
+            $usuarios[] = $row;
+        }
+    }
+}
+?&gt;
+&lt;!DOCTYPE html&gt;
+&lt;html lang=&quot;es&quot;&gt;
+&lt;head&gt;
+    &lt;meta charset=&quot;UTF-8&quot;&gt;
+    &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot;&gt;
+    &lt;meta name=&quot;theme-color&quot; content=&quot;#050a0f&quot;&gt;
+    &lt;title&gt;SIS-ACCESS | Panel RFID · Ingeniería de Sistemas&lt;/title&gt;
+    &lt;link href=&quot;https://cdn.jsdelivr.net/npm/bootstrap@5.3.0/dist/css/bootstrap.min.css&quot; rel=&quot;stylesheet&quot;&gt;
+    &lt;style&gt;
+        :root {
+            --bg: #050a0f;
+            --panel: #0b1620;
+            --line: rgba(0,229,255,.18);
+            --cyan: #00e5ff;
+            --green: #39ff14;
+            --amber: #ffb000;
+            --red: #ff4d6d;
+            --text: #e8fbff;
+            --muted: #6f8b98;
+        }
+        * { box-sizing: border-box; }
+        html, body { margin: 0; min-height: 100%; }
+        body {
+            background:
+                radial-gradient(circle at 12% 8%, rgba(0,229,255,.10), transparent 32%),
+                radial-gradient(circle at 88% 92%, rgba(57,255,20,.06), transparent 30%),
+                linear-gradient(rgba(0,229,255,.035) 1px, transparent 1px),
+                linear-gradient(90deg, rgba(0,229,255,.035) 1px, transparent 1px),
+                var(--bg);
+            background-size: auto, auto, 36px 36px, 36px 36px, auto;
+            color: var(--text);
+            font-family: &quot;Segoe UI&quot;, Consolas, monospace;
+            -webkit-text-size-adjust: 100%;
+        }
+        body::after {
+            content: &quot;&quot;;
+            position: fixed;
+            inset: 0;
+            pointer-events: none;
+            z-index: 9999;
+            background: repeating-linear-gradient(0deg, rgba(0,0,0,.10) 0, rgba(0,0,0,.10) 1px, transparent 1px, transparent 4px);
+            opacity: .12;
+        }
+        .mono, code { font-family: Consolas, &quot;Courier New&quot;, monospace; }
+        .navbar {
+            background: linear-gradient(90deg, #06121a, #0a1c26) !important;
+            border-bottom: 1px solid var(--line);
+            box-shadow: 0 0 24px rgba(0,229,255,.12);
+        }
+        .navbar-brand {
+            font-family: Consolas, monospace;
+            letter-spacing: .08em;
+            font-size: 1.05rem;
+            color: var(--cyan) !important;
+            text-shadow: 0 0 12px rgba(0,229,255,.5);
+        }
+        .dashboard { margin: 1.25rem 0; }
+        .stat {
+            border: 1px solid var(--line);
+            border-radius: 8px;
+            background: linear-gradient(160deg, rgba(11,22,32,.95), rgba(6,13,19,.95));
+            padding: .85rem 1rem;
+            height: 100%;
+            box-shadow: inset 0 0 24px rgba(0,229,255,.03);
+        }
+        .stat-label {
+            display: block;
+            font-family: Consolas, monospace;
+            font-size: .68rem;
+            letter-spacing: .12em;
+            color: var(--muted);
+            margin-bottom: .35rem;
+        }
+        .stat-value {
+            display: block;
+            font-family: Consolas, monospace;
+            font-size: 1.05rem;
+            color: var(--cyan);
+            word-break: break-all;
+        }
+        .stat-value.ok { color: var(--green); text-shadow: 0 0 10px rgba(57,255,20,.35); }
+        .card {
+            background: linear-gradient(160deg, rgba(11,22,32,.96), rgba(7,14,20,.96)) !important;
+            border: 1px solid var(--line) !important;
+            border-radius: 10px !important;
+            box-shadow: 0 10px 30px rgba(0,0,0,.45), inset 0 0 30px rgba(0,229,255,.03) !important;
+            margin-bottom: 1rem;
+            position: relative;
+            overflow: hidden;
+        }
+        .card::before {
+            content: &quot;&quot;;
+            position: absolute;
+            left: 0; top: 0;
+            width: 3px; height: 100%;
+            background: linear-gradient(var(--cyan), transparent);
+        }
+        .card:hover {
+            border-color: rgba(0,229,255,.45) !important;
+            box-shadow: 0 0 24px rgba(0,229,255,.12) !important;
+        }
+        .panel-heading {
+            background: rgba(0,229,255,.07) !important;
+            color: var(--cyan) !important;
+            border-bottom: 1px solid var(--line) !important;
+            font-family: Consolas, monospace;
+            text-transform: uppercase;
+            letter-spacing: .09em;
+            font-size: .8rem;
+            padding: .75rem 1rem;
+        }
+        .panel-heading.green { color: var(--green) !important; background: rgba(57,255,20,.06) !important; }
+        .panel-heading.amber { color: var(--amber) !important; background: rgba(255,176,0,.06) !important; }
+        .card-body { color: var(--text); }
+        .form-label {
+            font-family: Consolas, monospace;
+            font-size: .78rem;
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            color: var(--muted);
+        }
+        .form-control {
+            background: #07121a !important;
+            border: 1px solid rgba(0,229,255,.25) !important;
+            color: var(--text) !important;
+            font-family: Consolas, monospace;
+        }
+        .form-control:focus {
+            border-color: var(--cyan) !important;
+            box-shadow: 0 0 0 .2rem rgba(0,229,255,.15) !important;
+        }
+        .form-text { color: var(--muted) !important; }
+        .btn {
+            font-family: Consolas, monospace;
+            text-transform: uppercase;
+            letter-spacing: .06em;
+            border-radius: 6px !important;
+        }
+        .btn-primary {
+            background: linear-gradient(90deg, #00b8d4, #00e5ff) !important;
+            border: 1px solid var(--cyan) !important;
+            color: #021018 !important;
+            font-weight: 700 !important;
+            box-shadow: 0 0 16px rgba(0,229,255,.25);
+        }
+        .btn-primary:hover { box-shadow: 0 0 26px rgba(0,229,255,.5) !important; }
+        .btn-danger {
+            background: transparent !important;
+            border: 1px solid rgba(255,77,109,.55) !important;
+            color: var(--red) !important;
+        }
+        .btn-danger:hover { background: rgba(255,77,109,.12) !important; }
+        .btn-light {
+            background: rgba(0,229,255,.08) !important;
+            border: 1px solid var(--line) !important;
+            color: var(--cyan) !important;
+        }
+        .table {
+            --bs-table-bg: transparent !important;
+            --bs-table-color: var(--text) !important;
+            color: var(--text) !important;
+            font-size: .92rem;
+            font-weight: 500;
+        }
+        .table thead th {
+            background: rgba(0,229,255,.06) !important;
+            color: var(--cyan) !important;
+            border-bottom: 1px solid var(--line) !important;
+            font-family: Consolas, monospace;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            font-size: .74rem;
+            position: sticky;
+            top: 0;
+            z-index: 2;
+        }
+        .table td, .table th {
+            color: #e8fbff !important;
+            border-color: rgba(0,229,255,.14) !important;
+            vertical-align: middle;
+        }
+        .table-striped &gt; tbody &gt; tr:nth-of-type(odd) &gt; * { background-color: rgba(0,229,255,.045) !important; }
+        .table-hover &gt; tbody &gt; tr:hover &gt; * { background-color: rgba(0,229,255,.12) !important; }
+        .table code { color: #e8fbff !important; font-weight: 700; }
+        .badge-estado {
+            display: inline-block;
+            padding: .25em .55em;
+            border-radius: 4px;
+            font-family: Consolas, monospace;
+            font-size: .74rem;
+            text-transform: uppercase;
+            letter-spacing: .05em;
+            border: 1px solid;
+        }
+        .badge-estado.permitido {
+            color: var(--green);
+            border-color: rgba(57,255,20,.45);
+            background: rgba(57,255,20,.08);
+            box-shadow: 0 0 10px rgba(57,255,20,.15);
+        }
+        .badge-estado.denegado {
+            color: var(--red);
+            border-color: rgba(255,77,109,.45);
+            background: rgba(255,77,109,.08);
+            box-shadow: 0 0 10px rgba(255,77,109,.15);
+        }
+        .fila-nueva &gt; * { background-color: rgba(57,255,20,.16) !important; animation: destello 1.6s ease-out; }
+        .fila-actual &gt; * {
+            background: linear-gradient(90deg, rgba(57,255,20,.22), rgba(0,229,255,.08)) !important;
+            color: #ffffff !important;
+            font-weight: 700 !important;
+            border-top: 1px solid rgba(57,255,20,.55) !important;
+            border-bottom: 1px solid rgba(57,255,20,.55) !important;
+        }
+        .fila-actual &gt; *:first-child {
+            border-left: 3px solid var(--green) !important;
+            color: var(--green) !important;
+        }
+        .tabla-scroll {
+            max-height: 320px;
+            overflow: auto;
+            -webkit-overflow-scrolling: touch;
+            scrollbar-color: rgba(0,229,255,.35) transparent;
+            scrollbar-width: thin;
+        }
+        .alert { border-radius: 8px !important; font-family: Consolas, monospace; font-size: .85rem; }
+        .alert-danger { background: rgba(255,77,109,.10) !important; border-color: rgba(255,77,109,.4) !important; color: #ffb3c1 !important; }
+        .alert-warning { background: rgba(255,176,0,.08) !important; border-color: rgba(255,176,0,.35) !important; color: #ffd58a !important; }
+        .alert-success { background: rgba(57,255,20,.08) !important; border-color: rgba(57,255,20,.3) !important; color: #b9ffae !important; }
+        .text-muted { color: var(--muted) !important; }
+        .estado-alerta { color: var(--amber) !important; }
+        footer {
+            margin-top: 2.5rem;
+            padding: 2rem 1.5rem 1.5rem;
+            border-top: 1px solid var(--line);
+            font-family: Consolas, monospace;
+            color: var(--muted);
+            background: linear-gradient(180deg, rgba(0,229,255,.04), transparent);
+        }
+        .footer-grid {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2rem;
+            max-width: 1320px;
+            margin: 0 auto 1.5rem;
+        }
+        .footer-col { flex: 1 1 240px; min-width: 210px; }
+        .footer-col h4 {
+            font-size: .76rem;
+            letter-spacing: .14em;
+            text-transform: uppercase;
+            color: var(--cyan);
+            margin: 0 0 .6rem;
+        }
+        .footer-brand {
+            font-size: 1.05rem;
+            font-weight: 700;
+            letter-spacing: .08em;
+            color: var(--text);
+            margin-bottom: .55rem;
+        }
+        .footer-brand span { color: var(--green); text-shadow: 0 0 12px rgba(57,255,20,.4); }
+        .footer-col p {
+            font-size: .74rem;
+            line-height: 1.55;
+            margin: 0;
+            color: var(--muted);
+        }
+        .footer-list { list-style: none; padding: 0; margin: 0; }
+        .footer-list li {
+            position: relative;
+            font-size: .74rem;
+            line-height: 1.6;
+            color: var(--muted);
+            padding-left: 1rem;
+        }
+        .footer-list li::before {
+            content: &quot;&gt;&quot;;
+            position: absolute;
+            left: 0;
+            color: var(--cyan);
+        }
+        .footer-member {
+            font-size: .82rem;
+            line-height: 1.35;
+            color: var(--text);
+            margin-bottom: .5rem;
+        }
+        .footer-member small {
+            display: block;
+            font-size: .66rem;
+            letter-spacing: .05em;
+            color: var(--muted);
+        }
+        .footer-bottom {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: .5rem 1.5rem;
+            max-width: 1320px;
+            margin: 0 auto;
+            padding-top: 1rem;
+            border-top: 1px solid var(--line);
+            font-size: .68rem;
+            color: var(--muted);
+        }
+        .footer-bottom .live { color: var(--green); }
+        .footer-dot {
+            display: inline-block;
+            width: 7px;
+            height: 7px;
+            margin-right: 6px;
+            border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 8px var(--green);
+            animation: pulso 1.6s infinite;
+        }
+        @keyframes pulso { 0%, 100% { opacity: 1; } 50% { opacity: .25; } }
+        /* ---- Footer extendido con equipo y animaciones ---- */
+        footer {
+            margin-top: 3rem;
+            padding: 3.5rem 1.5rem 2.5rem;
+            min-height: 68vh;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            position: relative;
+            overflow: hidden;
+            font-family: Consolas, monospace;
+            color: var(--muted);
+            border-top: 1px solid var(--line);
+            background:
+                radial-gradient(circle at 20% 0%, rgba(0,229,255,.08), transparent 45%),
+                radial-gradient(circle at 80% 100%, rgba(57,255,20,.07), transparent 45%),
+                linear-gradient(180deg, rgba(0,229,255,.04), transparent);
+        }
+        .footer-inner { width: 100%; max-width: 1320px; margin: 0 auto; }
+        .footer-hero { text-align: center; margin-bottom: 3rem; }
+        .footer-title {
+            font-size: 2rem;
+            letter-spacing: .18em;
+            text-transform: uppercase;
+            margin: 0 0 .5rem;
+            background: linear-gradient(90deg, var(--cyan), var(--green), var(--cyan));
+            background-size: 200% auto;
+            -webkit-background-clip: text;
+            background-clip: text;
+            color: transparent;
+            animation: brilloTexto 5s linear infinite;
+        }
+        @keyframes brilloTexto { to { background-position: 200% center; } }
+        .footer-sub { font-size: 1rem; color: var(--muted); margin: 0 auto; max-width: 760px; line-height: 1.6; }
+        .team { display: flex; flex-wrap: wrap; justify-content: center; gap: 3rem; margin-top: 2.5rem; }
+        .member-card {
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            width: 300px;
+            opacity: 0;
+            transform: translateY(30px);
+            transition: transform .6s ease, opacity .6s ease;
+        }
+        .footer-visible .member-card { opacity: 1; transform: translateY(0); }
+        .footer-visible .member-card:nth-child(2) { transition-delay: .15s; }
+        .avatar {
+            position: relative;
+            width: 175px;
+            height: 175px;
+            border-radius: 50%;
+            padding: 4px;
+            background: linear-gradient(135deg, var(--cyan), var(--green));
+            animation: flotar 4s ease-in-out infinite, aroGlow 3s ease-in-out infinite;
+        }
+        .member-card:nth-child(2) .avatar { animation-delay: .9s, 1.2s; }
+        .avatar img {
+            width: 100%;
+            height: 100%;
+            border-radius: 50%;
+            object-fit: cover;
+            object-position: center 30%;
+            display: block;
+            filter: saturate(1.05) contrast(1.03);
+            transition: transform .4s ease;
+        }
+        .member-card:hover .avatar img { transform: scale(1.08); }
+        @keyframes flotar { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-10px); } }
+        @keyframes aroGlow {
+            0%, 100% { box-shadow: 0 0 14px rgba(0,229,255,.35); }
+            50% { box-shadow: 0 0 30px rgba(57,255,20,.55); }
+        }
+        .member-name {
+            margin-top: 1.15rem;
+            font-size: 1.3rem;
+            font-weight: 700;
+            color: var(--text);
+            text-align: center;
+            line-height: 1.3;
+        }
+        .member-role { margin-top: .35rem; font-size: .88rem; letter-spacing: .06em; color: var(--cyan); text-align: center; }
+        .footer-mission {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 2.5rem;
+            margin: 3rem 0 2.5rem;
+            padding-top: 2.5rem;
+            border-top: 1px solid var(--line);
+        }
+        .footer-mission .footer-col { flex: 1 1 260px; }
+        .footer-col h4 { font-size: .98rem; letter-spacing: .14em; text-transform: uppercase; color: var(--cyan); margin: 0 0 .8rem; }
+        .footer-col p, .footer-list li { font-size: .95rem; line-height: 1.7; color: var(--muted); }
+        .footer-col p { margin: 0 0 .8rem; }
+        .footer-col .lead { font-size: 1.06rem; color: var(--text); line-height: 1.7; }
+        .footer-list { list-style: none; padding: 0; margin: 0; }
+        .footer-list li { position: relative; padding-left: 1.2rem; margin-bottom: .45rem; }
+        .footer-list li::before {
+            content: &quot;&gt;&quot;;
+            position: absolute; left: 0;
+            color: var(--cyan);
+            animation: parpadeo 1.8s steps(2, start) infinite;
+        }
+        @keyframes parpadeo { 0%, 100% { opacity: 1; } 50% { opacity: .2; } }
+        .footer-bottom {
+            display: flex;
+            justify-content: space-between;
+            flex-wrap: wrap;
+            gap: .6rem 1.5rem;
+            padding-top: 1.5rem;
+            border-top: 1px solid var(--line);
+            font-size: .82rem;
+            color: var(--muted);
+        }
+        .footer-dot {
+            display: inline-block;
+            width: 9px; height: 9px;
+            margin-right: 7px;
+            border-radius: 50%;
+            background: var(--green);
+            box-shadow: 0 0 10px var(--green);
+            animation: pulso 1.6s infinite;
+        }
+        /* ---- Secciones apiladas y acordeones ---- */
+        .footer-sections { display: flex; flex-direction: column; gap: 2.6rem; margin: 3rem 0 2.5rem; }
+        .footer-block { padding-top: 2rem; border-top: 1px solid var(--line); }
+        .footer-block h4 {
+            display: inline-block;
+            position: relative;
+            font-size: 1.5rem;
+            font-weight: 700;
+            letter-spacing: .1em;
+            text-transform: uppercase;
+            color: var(--cyan);
+            margin: 0 0 1rem;
+            animation: subir .8s ease both;
+        }
+        .footer-block h4::after {
+            content: &quot;&quot;;
+            display: block;
+            height: 3px;
+            width: 58px;
+            margin-top: .5rem;
+            border-radius: 3px;
+            background: linear-gradient(90deg, var(--cyan), var(--green));
+            background-size: 200% auto;
+            animation: brilloTexto 3s linear infinite;
+        }
+        .footer-block p { font-size: 1.08rem; line-height: 1.85; color: var(--muted); margin: 0 0 1rem; }
+        .footer-block .lead { font-size: 1.22rem; color: var(--text); line-height: 1.8; }
+        @keyframes subir { from { opacity: 0; transform: translateY(16px); } to { opacity: 1; transform: translateY(0); } }
+        .acordeon { display: flex; flex-direction: column; gap: .8rem; }
+        .item {
+            background: rgba(0,229,255,.04);
+            border: 1px solid var(--line);
+            border-radius: 12px;
+            padding: .95rem 1.2rem;
+            transition: transform .3s ease, border-color .3s ease, box-shadow .3s ease, background .3s ease;
+        }
+        .item:hover { transform: translateX(6px); border-color: var(--cyan); box-shadow: 0 0 20px rgba(0,229,255,.15); }
+        .item[open] { border-color: var(--green); background: rgba(57,255,20,.05); box-shadow: 0 0 22px rgba(57,255,20,.12); }
+        .item summary {
+            cursor: pointer;
+            list-style: none;
+            display: flex;
+            justify-content: space-between;
+            align-items: center;
+            gap: 1rem;
+            font-size: 1.14rem;
+            font-weight: 700;
+            letter-spacing: .02em;
+            color: var(--text);
+        }
+        .item summary::-webkit-details-marker { display: none; }
+        .item summary::after {
+            content: &quot;+&quot;;
+            font-size: 1.5rem;
+            line-height: 1;
+            color: var(--cyan);
+            transition: transform .3s ease, color .3s ease;
+        }
+        .item[open] summary::after { transform: rotate(45deg); color: var(--green); }
+        .item p {
+            margin: .8rem 0 0;
+            font-size: 1.02rem;
+            line-height: 1.75;
+            color: var(--muted);
+            animation: desplegar .35s ease both;
+        }
+        @keyframes desplegar { from { opacity: 0; transform: translateY(-6px); } to { opacity: 1; transform: translateY(0); } }
+        .row { display: flex; flex-wrap: wrap; margin: 0 -.75rem; }
+        .row &gt; * { padding: 0 .75rem; }
+        .col-12 { flex: 0 0 100%; max-width: 100%; }
+        .col-6 { flex: 0 0 50%; max-width: 50%; }
+        .container-fluid { width: 100%; padding-left: 1rem; padding-right: 1rem; }
+        .my-3 { margin-top: 1rem !important; margin-bottom: 1rem !important; }
+        .mb-3 { margin-bottom: 1rem !important; }
+        .mb-0 { margin-bottom: 0 !important; }
+        .p-0 { padding: 0 !important; }
+        .text-uppercase { text-transform: uppercase !important; }
+        .text-center { text-align: center !important; }
+        .text-nowrap { white-space: nowrap !important; }
+        .small { font-size: .82rem !important; }
+        @media (min-width: 768px) {
+            .container-md { max-width: 1320px; margin-left: auto; margin-right: auto; }
+            .col-md-3 { flex: 0 0 25%; max-width: 25%; }
+            .col-md-4 { flex: 0 0 33.333333%; max-width: 33.333333%; }
+            .col-md-8 { flex: 0 0 66.666667%; max-width: 66.666667%; }
+            .card { margin-bottom: 20px; }
+        }
+        @media (max-width: 575.98px) {
+            .navbar-brand { font-size: .9rem; }
+            .panel-heading { font-size: .74rem; }
+            .tabla-scroll { max-height: 55vh; }
+            .table { font-size: .84rem; }
+            .table th, .table td { padding-left: .5rem; padding-right: .5rem; }
+            .table code { font-size: .9em; }
+            .stat-value { font-size: .9rem; }
+        }
+        @keyframes destello { 0% { background-color: rgba(57,255,20,.38); } 100% { background-color: rgba(57,255,20,.16); } }
+    &lt;/style&gt;
+&lt;/head&gt;
+&lt;body&gt;
+    &lt;nav class=&quot;navbar navbar-dark px-2 px-sm-4 py-2 py-sm-3&quot;&gt;
+        &lt;span class=&quot;navbar-brand mb-0&quot;&gt;INGENIERÍA DE SISTEMAS&lt;/span&gt;
+    &lt;/nav&gt;
+    &lt;div class=&quot;container-fluid container-md my-3 my-sm-4 px-2 px-sm-4&quot;&gt;
+        &lt;?php if (!empty($error_db)) echo &quot;&lt;div class=&#x27;alert alert-danger&#x27;&gt;$error_db&lt;/div&gt;&quot;; ?&gt;
+        &lt;?= $mensaje ?&gt;
+
+        &lt;section class=&quot;dashboard row g-3&quot;&gt;
+            &lt;div class=&quot;col-6 col-md-3&quot;&gt;
+                &lt;div class=&quot;stat&quot;&gt;
+                    &lt;span class=&quot;stat-label&quot;&gt;ESTADO DEL SISTEMA&lt;/span&gt;
+                    &lt;span class=&quot;stat-value ok&quot;&gt;OPERATIVO&lt;/span&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+            &lt;div class=&quot;col-6 col-md-3&quot;&gt;
+                &lt;div class=&quot;stat&quot;&gt;
+                    &lt;span class=&quot;stat-label&quot;&gt;BASE DE DATOS&lt;/span&gt;
+                    &lt;span class=&quot;stat-value&quot;&gt;MARIADB · REMOTA&lt;/span&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+            &lt;div class=&quot;col-6 col-md-3&quot;&gt;
+                &lt;div class=&quot;stat&quot;&gt;
+                    &lt;span class=&quot;stat-label&quot;&gt;ÚLTIMO UID LEÍDO&lt;/span&gt;
+                    &lt;span class=&quot;stat-value mono&quot; id=&quot;ultimo-uid&quot;&gt;&lt;?= !empty($accesos) ? htmlspecialchars($accesos[0][&#x27;uid_leido&#x27;], ENT_QUOTES, &#x27;UTF-8&#x27;) : &#x27;—&#x27; ?&gt;&lt;/span&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+            &lt;div class=&quot;col-6 col-md-3&quot;&gt;
+                &lt;div class=&quot;stat&quot;&gt;
+                    &lt;span class=&quot;stat-label&quot;&gt;TARJETAS REGISTRADAS&lt;/span&gt;
+                    &lt;span class=&quot;stat-value mono&quot; id=&quot;total-registros&quot;&gt;&lt;?= count($tarjetas) ?&gt;&lt;/span&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+        &lt;/section&gt;
+
+        &lt;div class=&quot;row g-3 g-md-4&quot;&gt;
+            &lt;!-- Formulario Agregar Tarjeta --&gt;
+            &lt;div class=&quot;col-12 col-md-4&quot;&gt;
+                &lt;div class=&quot;card&quot;&gt;
+                    &lt;div class=&quot;panel-heading cyan&quot;&gt;[ + ] Registrar / Agregar ID RFID&lt;/div&gt;
+                    &lt;div class=&quot;card-body&quot;&gt;
+                        &lt;form method=&quot;POST&quot;&gt;
+                            &lt;input type=&quot;hidden&quot; name=&quot;accion&quot; value=&quot;agregar&quot;&gt;
+                            &lt;div class=&quot;mb-3&quot;&gt;
+                                &lt;label class=&quot;form-label&quot;&gt;UID de Tarjeta / Llavero:&lt;/label&gt;
+                                &lt;input type=&quot;text&quot; class=&quot;form-control&quot; name=&quot;uid&quot; required placeholder=&quot;Ej: 8A6BEE8B&quot; value=&quot;8A6BEE8B&quot;&gt;
+                            &lt;/div&gt;
+                            &lt;div class=&quot;mb-3&quot;&gt;
+                                &lt;label class=&quot;form-label&quot; for=&quot;nombre_usuario&quot;&gt;Nombre del usuario:&lt;/label&gt;
+                                &lt;input type=&quot;text&quot; class=&quot;form-control text-uppercase&quot; id=&quot;nombre_usuario&quot; name=&quot;nombre_usuario&quot; required minlength=&quot;4&quot; maxlength=&quot;16&quot; list=&quot;lista_usuarios&quot; placeholder=&quot;Ej: juan perez&quot; autocomplete=&quot;off&quot; oninput=&quot;this.value = this.value.toUpperCase()&quot;&gt;
+                                &lt;datalist id=&quot;lista_usuarios&quot;&gt;
+                                    &lt;?php foreach ($usuarios as $u): ?&gt;
+                                        &lt;?php $nombreExistente = mb_strtoupper(trim($u[&#x27;nombres&#x27;] . &#x27; &#x27; . ($u[&#x27;apellidos&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;); ?&gt;
+                                        &lt;option value=&quot;&lt;?= htmlspecialchars($nombreExistente, ENT_QUOTES, &#x27;UTF-8&#x27;) ?&gt;&quot;&gt;&lt;/option&gt;
+                                    &lt;?php endforeach; ?&gt;
+                                &lt;/datalist&gt;
+                                &lt;div class=&quot;form-text&quot;&gt;Entre 4 y 16 caracteres (límite del LCD). Se guardará en MAYÚSCULAS.&lt;/div&gt;
+                            &lt;/div&gt;
+                            &lt;button type=&quot;submit&quot; class=&quot;btn btn-primary w-100&quot;&gt;Agregar ID&lt;/button&gt;
+                        &lt;/form&gt;
+                    &lt;/div&gt;
+                &lt;/div&gt;
+
+                &lt;!-- Lista de Tarjetas --&gt;
+                &lt;div class=&quot;card&quot;&gt;
+                    &lt;div class=&quot;panel-heading amber&quot;&gt;[ DB ] Tarjetas Registradas&lt;/div&gt;
+                    &lt;div class=&quot;card-body p-0&quot;&gt;
+                        &lt;div class=&quot;table-responsive tabla-scroll&quot;&gt;
+                            &lt;table class=&quot;table table-sm table-striped mb-0&quot;&gt;
+                                &lt;thead&gt;
+                                    &lt;tr&gt;
+                                        &lt;th&gt;UID&lt;/th&gt;
+                                        &lt;th&gt;Usuario&lt;/th&gt;
+                                        &lt;th&gt;Acción&lt;/th&gt;
+                                    &lt;/tr&gt;
+                                &lt;/thead&gt;
+                                &lt;tbody&gt;
+                                    &lt;?php foreach ($tarjetas as $t): ?&gt;
+                                    &lt;tr&gt;
+                                        &lt;td&gt;&lt;code&gt;&lt;?= $t[&#x27;uid&#x27;] ?&gt;&lt;/code&gt;&lt;/td&gt;
+                                        &lt;td&gt;&lt;?= mb_strtoupper(trim((string) ($t[&#x27;nombres&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;) ?: &#x27;SIN ASIGNAR&#x27; ?&gt;&lt;/td&gt;
+                                        &lt;td&gt;
+                                            &lt;form method=&quot;POST&quot; style=&quot;display:inline;&quot;&gt;
+                                                &lt;input type=&quot;hidden&quot; name=&quot;accion&quot; value=&quot;quitar&quot;&gt;
+                                                &lt;input type=&quot;hidden&quot; name=&quot;id_tarjeta&quot; value=&quot;&lt;?= $t[&#x27;id_tarjeta&#x27;] ?&gt;&quot;&gt;
+                                                &lt;button type=&quot;submit&quot; class=&quot;btn btn-danger btn-sm&quot; onclick=&quot;return confirm(&#x27;¿Quitar tarjeta?&#x27;);&quot;&gt;Quitar&lt;/button&gt;
+                                            &lt;/form&gt;
+                                        &lt;/td&gt;
+                                    &lt;/tr&gt;
+                                    &lt;?php endforeach; ?&gt;
+                                &lt;/tbody&gt;
+                            &lt;/table&gt;
+                        &lt;/div&gt;
+                    &lt;/div&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+
+            &lt;!-- Historial de Accesos --&gt;
+            &lt;div class=&quot;col-12 col-md-8&quot;&gt;
+                &lt;div class=&quot;card&quot;&gt;
+                    &lt;div class=&quot;panel-heading green d-flex justify-content-between align-items-center gap-2&quot;&gt;
+                        &lt;span&gt;Historial de Accesos en Tiempo Real&lt;/span&gt;
+                        &lt;div class=&quot;d-flex align-items-center gap-2&quot;&gt;
+                            &lt;small id=&quot;estado-tiempo-real&quot; class=&quot;text-muted&quot;&gt;Conectando...&lt;/small&gt;
+                            &lt;button class=&quot;btn btn-light btn-sm text-nowrap&quot; onclick=&quot;actualizarAccesos();&quot;&gt;↻ Actualizar&lt;/button&gt;
+                        &lt;/div&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;card-body p-0&quot;&gt;
+                        &lt;p class=&quot;small text-muted d-md-none mb-1 px-3&quot;&gt;Desliza la tabla para ver todas las columnas →&lt;/p&gt;
+                        &lt;div class=&quot;table-responsive tabla-scroll&quot;&gt;
+                            &lt;table class=&quot;table table-sm table-striped table-hover mb-0&quot;&gt;
+                                &lt;thead class=&quot;table-dark&quot;&gt;
+                                    &lt;tr&gt;
+                                        &lt;th&gt;ID&lt;/th&gt;
+                                        &lt;th&gt;Fecha / Hora&lt;/th&gt;
+                                        &lt;th&gt;UID Leído&lt;/th&gt;
+                                        &lt;th&gt;Usuario&lt;/th&gt;
+                                        &lt;th&gt;Lector&lt;/th&gt;
+                                        &lt;th&gt;Resultado&lt;/th&gt;
+                                        &lt;th&gt;Motivo&lt;/th&gt;
+                                    &lt;/tr&gt;
+                                &lt;/thead&gt;
+                                &lt;tbody id=&quot;cuerpo-accesos&quot;&gt;
+                                    &lt;?php if (empty($accesos)): ?&gt;
+                                    &lt;tr&gt;&lt;td colspan=&quot;7&quot; class=&quot;text-center py-3&quot;&gt;No hay registros de accesos todavía.&lt;/td&gt;&lt;/tr&gt;
+                                    &lt;?php else: ?&gt;
+                                        &lt;?php foreach ($accesos as $indice =&gt; $a): ?&gt;
+                                        &lt;?php
+                                        $nombreAcceso = mb_strtoupper(trim((string) ($a[&#x27;nombre_usuario&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;);
+                                        if ($nombreAcceso === &#x27;&#x27;) {
+                                            $nombreAcceso = mb_strtoupper(trim((string) ($a[&#x27;nombres&#x27;] ?? &#x27;&#x27;) . &#x27; &#x27; . (string) ($a[&#x27;apellidos&#x27;] ?? &#x27;&#x27;)), &#x27;UTF-8&#x27;);
+                                        }
+                                        ?&gt;
+                                        &lt;tr class=&quot;&lt;?= $indice === 0 ? &#x27;fila-actual&#x27; : &#x27;&#x27; ?&gt;&quot;&gt;
+                                            &lt;td&gt;&lt;?= $a[&#x27;id_acceso&#x27;] ?&gt;&lt;/td&gt;
+                                            &lt;td&gt;&lt;?= $a[&#x27;fecha_hora&#x27;] ?&gt;&lt;/td&gt;
+                                            &lt;td&gt;&lt;code&gt;&lt;?= $a[&#x27;uid_leido&#x27;] ?&gt;&lt;/code&gt;&lt;/td&gt;
+                                            &lt;td&gt;&lt;?= $nombreAcceso !== &#x27;&#x27; ? $nombreAcceso : &#x27;DESCONOCIDO&#x27; ?&gt;&lt;/td&gt;
+                                            &lt;td&gt;&lt;?= $a[&#x27;lector&#x27;] ?? &#x27;Principal&#x27; ?&gt;&lt;/td&gt;
+                                            &lt;td&gt;
+                                                &lt;?php if ($a[&#x27;resultado&#x27;] == &#x27;permitido&#x27;): ?&gt;
+                                                    &lt;span class=&quot;badge-estado permitido&quot;&gt;Permitido&lt;/span&gt;
+                                                 &lt;?php else: ?&gt;
+                                                     &lt;span class=&quot;badge-estado denegado&quot;&gt;Denegado&lt;/span&gt;
+                                                &lt;?php endif; ?&gt;
+                                            &lt;/td&gt;
+                                            &lt;td&gt;&lt;?= $a[&#x27;motivo&#x27;] ?: &#x27;-&#x27; ?&gt;&lt;/td&gt;
+                                        &lt;/tr&gt;
+                                        &lt;?php endforeach; ?&gt;
+                                    &lt;?php endif; ?&gt;
+                                &lt;/tbody&gt;
+                            &lt;/table&gt;
+                        &lt;/div&gt;
+                    &lt;/div&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+        &lt;/div&gt;
+    &lt;/div&gt;
+    &lt;script&gt;
+    (function () {
+        const cuerpo = document.getElementById(&#x27;cuerpo-accesos&#x27;);
+        const estado = document.getElementById(&#x27;estado-tiempo-real&#x27;);
+        let ultimoId = 0;
+        let primerCiclo = true;
+
+        function celda(texto) {
+            const td = document.createElement(&#x27;td&#x27;);
+            td.textContent = texto === null || texto === undefined ? &#x27;&#x27; : texto;
+            return td;
+        }
+
+        function dibujar(accesos) {
+            if (!Array.isArray(accesos)) return;
+            cuerpo.replaceChildren();
+
+            if (accesos.length === 0) {
+                const tr = document.createElement(&#x27;tr&#x27;);
+                const td = celda(&#x27;No hay registros de accesos todavía.&#x27;);
+                td.colSpan = 7;
+                td.className = &#x27;text-center py-3&#x27;;
+                tr.appendChild(td);
+                cuerpo.appendChild(tr);
+                return;
+            }
+
+            accesos.forEach(function (a, indice) {
+                const tr = document.createElement(&#x27;tr&#x27;);
+                const clases = [];
+                if (indice === 0) clases.push(&#x27;fila-actual&#x27;);
+                if (!primerCiclo &amp;&amp; Number(a.id_acceso) &gt; ultimoId) clases.push(&#x27;fila-nueva&#x27;);
+                if (clases.length) tr.className = clases.join(&#x27; &#x27;);
+                tr.appendChild(celda(a.id_acceso));
+                tr.appendChild(celda(a.fecha_hora));
+
+                const uidTd = document.createElement(&#x27;td&#x27;);
+                const code = document.createElement(&#x27;code&#x27;);
+                code.textContent = a.uid_leido;
+                uidTd.appendChild(code);
+                tr.appendChild(uidTd);
+
+                tr.appendChild(celda(a.persona || &#x27;DESCONOCIDO&#x27;));
+                tr.appendChild(celda(a.lector || &#x27;Principal&#x27;));
+
+                const resultadoTd = document.createElement(&#x27;td&#x27;);
+                const badge = document.createElement(&#x27;span&#x27;);
+                badge.className = &#x27;badge-estado &#x27; + (a.resultado === &#x27;permitido&#x27; ? &#x27;permitido&#x27; : &#x27;denegado&#x27;);
+                badge.textContent = a.resultado === &#x27;permitido&#x27; ? &#x27;Permitido&#x27; : &#x27;Denegado&#x27;;
+                resultadoTd.appendChild(badge);
+                tr.appendChild(resultadoTd);
+
+                tr.appendChild(celda(a.motivo || &#x27;-&#x27;));
+                cuerpo.appendChild(tr);
+            });
+
+            document.getElementById(&#x27;ultimo-uid&#x27;).textContent = accesos[0].uid_leido || &#x27;—&#x27;;
+            ultimoId = Math.max.apply(null, accesos.map(function (a) { return Number(a.id_acceso) || 0; }));
+            primerCiclo = false;
+        }
+
+        function actualizar() {
+            fetch(&#x27;api_accesos.php&#x27;, { cache: &#x27;no-store&#x27; })
+                .then(function (r) {
+                    if (!r.ok) throw new Error(&#x27;HTTP &#x27; + r.status);
+                    return r.json();
+                })
+                .then(function (datos) {
+                    dibujar(datos.accesos);
+                    estado.textContent = &#x27;Actualizado &#x27; + new Date().toLocaleTimeString();
+                    estado.className = &#x27;text-muted&#x27;;
+                })
+                .catch(function () {
+                    estado.textContent = &#x27;Sin conexión, reintentando...&#x27;;
+                    estado.className = &#x27;estado-alerta&#x27;;
+                });
+        }
+
+        window.actualizarAccesos = actualizar;
+        actualizar();
+        setInterval(actualizar, 1500);
+    })();
+    &lt;/script&gt;
+    &lt;footer id=&quot;pie-sitio&quot;&gt;
+        &lt;div class=&quot;footer-inner&quot;&gt;
+            &lt;div class=&quot;footer-hero&quot;&gt;
+                &lt;h3 class=&quot;footer-title&quot;&gt;Nuestro Equipo&lt;/h3&gt;
+                &lt;p class=&quot;footer-sub&quot;&gt;Sistema de registro de usuarios y control de acceso RFID, desarrollado como proyecto para la feria de Ingeniería de Sistemas.&lt;/p&gt;
+                &lt;div class=&quot;team&quot;&gt;
+                    &lt;div class=&quot;member-card&quot;&gt;
+                        &lt;div class=&quot;avatar&quot;&gt;&lt;img src=&quot;Matias.jpeg&quot; alt=&quot;Matías Manuel Guerrero Acuña&quot;&gt;&lt;/div&gt;
+                        &lt;div class=&quot;member-name&quot;&gt;Matías Manuel Guerrero Acuña&lt;/div&gt;
+                        &lt;div class=&quot;member-role&quot;&gt;Desarrollo web y sistemas digitales&lt;/div&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;member-card&quot;&gt;
+                        &lt;div class=&quot;avatar&quot;&gt;&lt;img src=&quot;Gonzalo.jpeg&quot; alt=&quot;Gonzalo Fernando Barrientos López&quot;&gt;&lt;/div&gt;
+                        &lt;div class=&quot;member-name&quot;&gt;Gonzalo Fernando Barrientos López&lt;/div&gt;
+                        &lt;div class=&quot;member-role&quot;&gt;Base de datos e integración&lt;/div&gt;
+                    &lt;/div&gt;
+                &lt;/div&gt;
+            &lt;/div&gt;
+
+            &lt;div class=&quot;footer-sections&quot;&gt;
+                &lt;section class=&quot;footer-block&quot;&gt;
+                    &lt;h4&gt;Motivo del proyecto&lt;/h4&gt;
+                    &lt;p class=&quot;lead&quot;&gt;Registrar a los usuarios para un control de acceso eficiente: autorizar la entrada de personas y clientes, optimizar su flujo y mejorar los registros de tiempo con total trazabilidad de cada ingreso.&lt;/p&gt;
+                    &lt;p&gt;El sistema nace de la necesidad de ordenar y automatizar el ingreso a un espacio, reemplazando el control manual por una identificación con tarjetas RFID. Cada lectura queda guardada con fecha y hora, lo que permite saber quién entró, cuándo y con qué resultado, y así detectar patrones, medir tiempos de permanencia y respaldar la toma de decisiones.&lt;/p&gt;
+                    &lt;p&gt;Además de mejorar la seguridad, el proyecto optimiza la experiencia de las personas: el acceso es rápido, sin filas ni registros en papel, y la información se actualiza en tiempo real tanto en el panel local como en la web. Esto reduce errores, ahorra tiempo y genera un historial confiable y auditable.&lt;/p&gt;
+                    &lt;p&gt;Finalmente, este desarrollo es nuestra práctica profesional: integramos hardware (Arduino), software (PHP y Python), bases de datos y despliegue en la nube, aplicando en un caso real lo aprendido en desarrollo web, bases de datos y sistemas digitales.&lt;/p&gt;
+                &lt;/section&gt;
+
+                &lt;section class=&quot;footer-block&quot;&gt;
+                    &lt;h4&gt;¿Qué resuelve?&lt;/h4&gt;
+                    &lt;div class=&quot;acordeon&quot;&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Registro de usuarios y tarjetas RFID&lt;/summary&gt;
+                            &lt;p&gt;Permite dar de alta a cada persona y vincularle una tarjeta RFID única, guardando sus datos en la base de datos para identificarla en cada ingreso.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Autorización o denegación en tiempo real&lt;/summary&gt;
+                            &lt;p&gt;Al pasar la tarjeta, el sistema consulta al instante si está activa y si el usuario puede entrar; muestra el resultado en el LCD y acciona la puerta.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Optimización del flujo de personas y clientes&lt;/summary&gt;
+                            &lt;p&gt;Agiliza el paso de las personas evitando registros manuales y filas, lo que mejora la atención y el orden en la entrada.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Mejora de los registros de tiempo y auditoría&lt;/summary&gt;
+                            &lt;p&gt;Cada acceso se guarda con fecha y hora exactas, creando un historial confiable que sirve para controlar horarios y revisar incidencias.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Control seguro y ordenado de los accesos&lt;/summary&gt;
+                            &lt;p&gt;Centraliza la información y evita ingresos no autorizados, manteniendo la seguridad del espacio y la trazabilidad de cada movimiento.&lt;/p&gt;
+                        &lt;/details&gt;
+                    &lt;/div&gt;
+                &lt;/section&gt;
+
+                &lt;section class=&quot;footer-block&quot;&gt;
+                    &lt;h4&gt;Tecnologías&lt;/h4&gt;
+                    &lt;div class=&quot;acordeon&quot;&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Arduino UNO + lector RC522&lt;/summary&gt;
+                            &lt;p&gt;El Arduino es el microcontrolador que coordina todo; el RC522 es el módulo que lee las tarjetas RFID a 13.56 MHz y entrega su identificador único (UID).&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;LCD I2C, servo, LEDs y buzzer&lt;/summary&gt;
+                            &lt;p&gt;El LCD muestra mensajes al usuario, el servo abre y cierra la puerta, y los LEDs y el buzzer indican con luz y sonido si el acceso fue permitido o denegado.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;MariaDB / MySQL (base de datos)&lt;/summary&gt;
+                            &lt;p&gt;Almacena usuarios, tarjetas y el historial de accesos; es el núcleo donde se decide la autorización y se conserva toda la información del sistema.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;PHP y Python (panel y puente)&lt;/summary&gt;
+                            &lt;p&gt;PHP da vida al panel web con el historial en tiempo real; Python actúa como puente entre el Arduino y la base de datos, y sincroniza las lecturas con la nube.&lt;/p&gt;
+                        &lt;/details&gt;
+                        &lt;details class=&quot;item&quot;&gt;
+                            &lt;summary&gt;Tailscale e InfinityFree (despliegue)&lt;/summary&gt;
+                            &lt;p&gt;Tailscale conecta de forma segura la laptop con la base de datos remota, e InfinityFree publica el panel en internet para consultarlo desde cualquier lugar.&lt;/p&gt;
+                        &lt;/details&gt;
+                    &lt;/div&gt;
+                &lt;/section&gt;
+            &lt;/div&gt;
+
+            &lt;div class=&quot;footer-bottom&quot;&gt;
+                &lt;span&gt;&amp;copy; &lt;?php echo date(&#x27;Y&#x27;); ?&gt; SIS-ACCESS · INGENIERÍA DE SISTEMAS&lt;/span&gt;
+                &lt;span&gt;ARDUINO UNO · RC522 · MARIADB · INFINITYFREE&lt;/span&gt;
+                &lt;span class=&quot;live&quot;&gt;&lt;span class=&quot;footer-dot&quot;&gt;&lt;/span&gt;Hora local: &lt;span id=&quot;reloj-footer&quot;&gt;--:--:--&lt;/span&gt;&lt;/span&gt;
+            &lt;/div&gt;
+        &lt;/div&gt;
+    &lt;/footer&gt;
+    &lt;script&gt;
+    (function () {
+        const reloj = document.getElementById(&#x27;reloj-footer&#x27;);
+        function tick() {
+            if (reloj) reloj.textContent = new Date().toLocaleTimeString();
+        }
+        tick();
+        setInterval(tick, 1000);
+
+        const pie = document.getElementById(&#x27;pie-sitio&#x27;);
+        if (pie &amp;&amp; &#x27;IntersectionObserver&#x27; in window) {
+            const observador = new IntersectionObserver(function (entradas) {
+                entradas.forEach(function (e) {
+                    if (e.isIntersecting) {
+                        pie.classList.add(&#x27;footer-visible&#x27;);
+                        observador.disconnect();
+                    }
+                });
+            }, { threshold: 0.15 });
+            observador.observe(pie);
+        } else if (pie) {
+            pie.classList.add(&#x27;footer-visible&#x27;);
+        }
+    })();
+    &lt;/script&gt;
+&lt;/body&gt;
+&lt;/html&gt;
+</code></pre></section><section class='file-panel' id='panel-8'><div class='file-head'><div class='name'>api_accesos.php (nube)</div><button class='copy' data-target='panel-8'>Copiar</button></div><pre><code>&lt;?php
+header(&#x27;Content-Type: application/json; charset=utf-8&#x27;);
+header(&#x27;Cache-Control: no-store, no-cache, must-revalidate, max-age=0&#x27;);
+
+require __DIR__ . &#x27;/config.php&#x27;;
+
+mysqli_report(MYSQLI_REPORT_OFF);
+$conn = mysqli_init();
+mysqli_options($conn, MYSQLI_OPT_CONNECT_TIMEOUT, 2);
+@mysqli_real_connect($conn, $host, $user, $pass, $db, 3306);
+if ($conn-&gt;connect_error) {
+    $conn = mysqli_init();
+    mysqli_options($conn, MYSQLI_OPT_CONNECT_TIMEOUT, 2);
+    @mysqli_real_connect($conn, &#x27;127.0.0.1&#x27;, &#x27;root&#x27;, &#x27;&#x27;, $db, 3306);
+}
+
+if (!$conn || $conn-&gt;connect_error) {
+    http_response_code(503);
+    echo json_encode([&#x27;error&#x27; =&gt; &#x27;Sin conexion con la base de datos&#x27;], JSON_UNESCAPED_UNICODE);
+    exit;
+}
+
+$conn-&gt;set_charset(&#x27;utf8mb4&#x27;);
+
+$sql = &quot;SELECT a.id_acceso, a.fecha_hora, a.uid_leido, a.resultado, a.motivo, &quot;
+     . &quot;COALESCE(l.nombre, &#x27;Principal&#x27;) AS lector, &quot;
+     . &quot;COALESCE(NULLIF(TRIM(a.nombre_usuario), &#x27;&#x27;), &quot;
+     . &quot;TRIM(CONCAT(COALESCE(u.nombres, &#x27;&#x27;), &#x27; &#x27;, COALESCE(u.apellidos, &#x27;&#x27;)))) AS persona &quot;
+     . &quot;FROM accesos a &quot;
+     . &quot;LEFT JOIN lectores l ON a.id_lector = l.id_lector &quot;
+     . &quot;LEFT JOIN tarjetas t ON a.id_tarjeta = t.id_tarjeta &quot;
+     . &quot;LEFT JOIN usuarios u ON t.id_usuario = u.id_usuario &quot;
+     . &quot;ORDER BY a.fecha_hora DESC, a.id_acceso DESC LIMIT 50&quot;;
+
+$res = $conn-&gt;query($sql);
+$accesos = [];
+if ($res) {
+    while ($row = $res-&gt;fetch_assoc()) {
+        $row[&#x27;id_acceso&#x27;] = (int) $row[&#x27;id_acceso&#x27;];
+        $row[&#x27;persona&#x27;] = mb_strtoupper(trim($row[&#x27;persona&#x27;]), &#x27;UTF-8&#x27;);
+        $accesos[] = $row;
+    }
+}
+
+echo json_encode([&#x27;accesos&#x27; =&gt; $accesos], JSON_UNESCAPED_UNICODE);
+</code></pre></section><section class='file-panel' id='panel-9'><div class='file-head'><div class='name'>registrar.php</div><button class='copy' data-target='panel-9'>Copiar</button></div><pre><code>&lt;?php
+// ============================================================
+//  registrar.php  -  Recibe lecturas del puente (laptop) y las
+//  guarda en la base de datos de InfinityFree.
+//  Requiere cabecera:  X-Token: &lt;NUBE_TOKEN&gt;
+// ============================================================
+require __DIR__ . &#x27;/config.php&#x27;;
+
+header(&#x27;Content-Type: application/json; charset=utf-8&#x27;);
+mysqli_report(MYSQLI_REPORT_OFF);
+
+function responder($codigo, $datos) {
+    http_response_code($codigo);
+    echo json_encode($datos);
+    exit;
+}
+
+// ---- Seguridad: token compartido ----
+$token = $_SERVER[&#x27;HTTP_X_TOKEN&#x27;] ?? ($_POST[&#x27;token&#x27;] ?? &#x27;&#x27;);
+if (!defined(&#x27;NUBE_TOKEN&#x27;) || !hash_equals(NUBE_TOKEN, (string) $token)) {
+    responder(403, [&#x27;ok&#x27; =&gt; false, &#x27;error&#x27; =&gt; &#x27;token invalido&#x27;]);
+}
+
+// ---- Leer datos (JSON o formulario) ----
+$cuerpo = file_get_contents(&#x27;php://input&#x27;);
+$data = json_decode($cuerpo, true);
+if (!is_array($data)) {
+    $data = $_POST;
+}
+
+$uid        = strtoupper(trim((string) ($data[&#x27;uid_leido&#x27;] ?? &#x27;&#x27;)));
+$resultado  = trim((string) ($data[&#x27;resultado&#x27;] ?? &#x27;&#x27;));
+$motivo     = trim((string) ($data[&#x27;motivo&#x27;] ?? &#x27;&#x27;));
+$nombre     = trim((string) ($data[&#x27;nombre_usuario&#x27;] ?? &#x27;&#x27;));
+$id_lector  = (int) ($data[&#x27;id_lector&#x27;] ?? 1);
+$id_tarjeta = (isset($data[&#x27;id_tarjeta&#x27;]) &amp;&amp; $data[&#x27;id_tarjeta&#x27;] !== null &amp;&amp; $data[&#x27;id_tarjeta&#x27;] !== &#x27;&#x27;)
+    ? (int) $data[&#x27;id_tarjeta&#x27;] : null;
+$fecha      = trim((string) ($data[&#x27;fecha_hora&#x27;] ?? &#x27;&#x27;));
+
+if ($uid === &#x27;&#x27; || !in_array($resultado, [&#x27;permitido&#x27;, &#x27;denegado&#x27;], true)) {
+    responder(400, [&#x27;ok&#x27; =&gt; false, &#x27;error&#x27; =&gt; &#x27;datos incompletos&#x27;]);
+}
+
+// ---- Conexion a la base de InfinityFree ----
+$conn = mysqli_init();
+mysqli_options($conn, MYSQLI_OPT_CONNECT_TIMEOUT, 5);
+@mysqli_real_connect($conn, $host, $user, $pass, $db, 3306);
+if ($conn-&gt;connect_error) {
+    responder(500, [&#x27;ok&#x27; =&gt; false, &#x27;error&#x27; =&gt; &#x27;db&#x27;]);
+}
+
+// Validar que la tarjeta exista (si no, se guarda NULL)
+if ($id_tarjeta !== null) {
+    $st = $conn-&gt;prepare(&#x27;SELECT 1 FROM tarjetas WHERE id_tarjeta = ?&#x27;);
+    $st-&gt;bind_param(&#x27;i&#x27;, $id_tarjeta);
+    $st-&gt;execute();
+    $st-&gt;store_result();
+    if ($st-&gt;num_rows === 0) {
+        $id_tarjeta = null;
+    }
+    $st-&gt;close();
+}
+
+// Validar lector
+$st = $conn-&gt;prepare(&#x27;SELECT 1 FROM lectores WHERE id_lector = ?&#x27;);
+$st-&gt;bind_param(&#x27;i&#x27;, $id_lector);
+$st-&gt;execute();
+$st-&gt;store_result();
+if ($st-&gt;num_rows === 0) {
+    $id_lector = 1;
+}
+$st-&gt;close();
+
+// ---- Insertar ----
+if ($fecha === &#x27;&#x27;) {
+    $st = $conn-&gt;prepare(
+        &#x27;INSERT INTO accesos (uid_leido, id_tarjeta, id_lector, resultado, motivo, nombre_usuario)
+         VALUES (?, ?, ?, ?, ?, ?)&#x27;
+    );
+    $st-&gt;bind_param(&#x27;siisss&#x27;, $uid, $id_tarjeta, $id_lector, $resultado, $motivo, $nombre);
+} else {
+    $st = $conn-&gt;prepare(
+        &#x27;INSERT INTO accesos (uid_leido, id_tarjeta, id_lector, fecha_hora, resultado, motivo, nombre_usuario)
+         VALUES (?, ?, ?, ?, ?, ?, ?)&#x27;
+    );
+    $st-&gt;bind_param(&#x27;siissss&#x27;, $uid, $id_tarjeta, $id_lector, $fecha, $resultado, $motivo, $nombre);
+}
+
+if (!$st-&gt;execute()) {
+    responder(500, [&#x27;ok&#x27; =&gt; false, &#x27;error&#x27; =&gt; &#x27;insert&#x27;, &#x27;detalle&#x27; =&gt; $st-&gt;error]);
+}
+
+$id_nuevo = $st-&gt;insert_id;
+$st-&gt;close();
+$conn-&gt;close();
+
+responder(200, [&#x27;ok&#x27; =&gt; true, &#x27;id_acceso&#x27; =&gt; $id_nuevo]);
+</code></pre></section><section class='file-panel' id='panel-10'><div class='file-head'><div class='name'>config.php (claves ocultas)</div><button class='copy' data-target='panel-10'>Copiar</button></div><pre><code>&lt;?php
+// ============================================================
+//  CONFIGURACION DE LA BASE DE DATOS (InfinityFree)
+// ============================================================
+$host = &#x27;sql110.infinityfree.com&#x27;;
+$db   = &#x27;if0_43664708_CONTROL&#x27;;
+$user = &#x27;if0_43664708&#x27;;
+$pass = &#x27;********&#x27;;
+
+// Clave compartida para que solo tu puente pueda enviar lecturas a la nube.
+define(&#x27;NUBE_TOKEN&#x27;, &#x27;************************&#x27;);
+</code></pre></section><section class='file-panel' id='panel-11'><div class='file-head'><div class='name'>config.php.example</div><button class='copy' data-target='panel-11'>Copiar</button></div><pre><code>&lt;?php
+$host = &#x27;<IP_TAILSCALE>&#x27;;
+$db   = &#x27;proyecto_acceso&#x27;;
+$user = &#x27;puente&#x27;;
+$pass = &#x27;CAMBIAR_CLAVE&#x27;;
+</code></pre></section><section class='file-panel' id='panel-12'><div class='file-head'><div class='name'>setup.sh</div><button class='copy' data-target='panel-12'>Copiar</button></div><pre><code>#!/usr/bin/env bash
+set -euo pipefail
+
+RFID_DB_HOST=&quot;${RFID_DB_HOST:-<IP_TAILSCALE>}&quot;
+RFID_DB_NAME=&quot;${RFID_DB_NAME:-proyecto_acceso}&quot;
+RFID_DB_USER=&quot;${RFID_DB_USER:-puente}&quot;
+: &quot;${RFID_DB_PASS:?Exporta RFID_DB_PASS con la contraseña de la base de datos}&quot;
+
+echo &quot;1/5 Instalando Apache y PHP...&quot;
+export DEBIAN_FRONTEND=noninteractive
+apt-get update -qq
+apt-get install -y -qq apache2 php php-mysql curl ca-certificates gnupg
+a2enmod rewrite &gt;/dev/null
+systemctl enable --now apache2
+
+echo &quot;2/5 Instalando Tailscale...&quot;
+curl -fsSL https://tailscale.com/install.sh | sh
+
+echo &quot;3/5 Copiando el panel...&quot;
+DIR=&quot;$(cd &quot;$(dirname &quot;$0&quot;)&quot; &amp;&amp; pwd)&quot;
+DEST=/var/www/html/rfid
+mkdir -p &quot;$DEST&quot;
+cp &quot;$DIR/index.php&quot; &quot;$DIR/api_accesos.php&quot; &quot;$DEST/&quot;
+cat &gt; &quot;$DEST/config.php&quot; &lt;&lt;PHP
+&lt;?php
+\$host = &#x27;$RFID_DB_HOST&#x27;;
+\$db   = &#x27;$RFID_DB_NAME&#x27;;
+\$user = &#x27;$RFID_DB_USER&#x27;;
+\$pass = &#x27;$RFID_DB_PASS&#x27;;
+PHP
+chown -R www-data:www-data &quot;$DEST&quot;
+chmod 640 &quot;$DEST/config.php&quot;
+
+echo &quot;4/5 Abriendo el puerto 80...&quot;
+if command -v ufw &gt;/dev/null 2&gt;&amp;1; then
+  ufw allow 80/tcp &gt;/dev/null || true
+fi
+
+echo &quot;5/5 Reiniciando Apache...&quot;
+systemctl restart apache2
+
+PUBLIC_IP=&quot;$(curl -s --max-time 5 ifconfig.me || true)&quot;
+echo &quot;Listo: http://${PUBLIC_IP:-IP_PUBLICA}/rfid/index.php&quot;
+echo &quot;Siguiente paso: sudo tailscale up y acepta el enlace de autenticación.&quot;
+</code></pre></section><section class='file-panel' id='panel-13'><div class='file-head'><div class='name'>rfid_base_de_datos.sql</div><button class='copy' data-target='panel-13'>Copiar</button></div><pre><code>-- Base de datos proyecto_acceso (para InfinityFree / phpMyAdmin)
+SET NAMES utf8mb4;
+SET FOREIGN_KEY_CHECKS=0;
+
+DROP TABLE IF EXISTS `lectores`;
+CREATE TABLE `lectores` (
+  `id_lector` int(11) NOT NULL AUTO_INCREMENT,
+  `nombre` varchar(50) NOT NULL,
+  `ubicacion` varchar(100) DEFAULT NULL,
+  PRIMARY KEY (`id_lector`)
+) ENGINE=InnoDB AUTO_INCREMENT=2 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+INSERT INTO `lectores` (`id_lector`,`nombre`,`ubicacion`) VALUES
+(1,&#x27;Puerta principal&#x27;,&#x27;Entrada del laboratorio&#x27;);
+
+DROP TABLE IF EXISTS `usuarios`;
+CREATE TABLE `usuarios` (
+  `id_usuario` int(11) NOT NULL AUTO_INCREMENT,
+  `nombres` varchar(80) NOT NULL,
+  `apellidos` varchar(80) NOT NULL,
+  `codigo` varchar(20) DEFAULT NULL,
+  `rol` varchar(20) NOT NULL DEFAULT &#x27;estudiante&#x27;,
+  `activo` tinyint(1) NOT NULL DEFAULT 1,
+  `creado_en` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id_usuario`),
+  UNIQUE KEY `codigo` (`codigo`)
+) ENGINE=InnoDB AUTO_INCREMENT=24 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+INSERT INTO `usuarios` (`id_usuario`,`nombres`,`apellidos`,`codigo`,`rol`,`activo`,`creado_en`) VALUES
+(3,&#x27;Usuario&#x27;,&#x27;Prueba Tres&#x27;,&#x27;U003&#x27;,&#x27;estudiante&#x27;,1,&#x27;2026-10-25 11:55:31&#x27;),
+(18,&#x27;USUARIO PRUEBA D&#x27;,&#x27;&#x27;,&#x27;U018&#x27;,&#x27;estudiante&#x27;,1,&#x27;2026-11-29 01:55:11&#x27;),
+(23,&#x27;RUTH CUY OPRESOR&#x27;,&#x27;&#x27;,&#x27;U023&#x27;,&#x27;estudiante&#x27;,1,&#x27;2026-12-03 14:11:58&#x27;);
+
+DROP TABLE IF EXISTS `tarjetas`;
+CREATE TABLE `tarjetas` (
+  `id_tarjeta` int(11) NOT NULL AUTO_INCREMENT,
+  `uid` varchar(20) NOT NULL,
+  `id_usuario` int(11) NOT NULL,
+  `estado` enum(&#x27;activa&#x27;,&#x27;bloqueada&#x27;,&#x27;perdida&#x27;) NOT NULL DEFAULT &#x27;activa&#x27;,
+  `asignada_en` timestamp NOT NULL DEFAULT current_timestamp(),
+  PRIMARY KEY (`id_tarjeta`),
+  UNIQUE KEY `uid` (`uid`),
+  KEY `fk_tarjeta_usuario` (`id_usuario`),
+  CONSTRAINT `fk_tarjeta_usuario` FOREIGN KEY (`id_usuario`) REFERENCES `usuarios` (`id_usuario`)
+) ENGINE=InnoDB AUTO_INCREMENT=25 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+INSERT INTO `tarjetas` (`id_tarjeta`,`uid`,`id_usuario`,`estado`,`asignada_en`) VALUES
+(3,&#x27;CCCC0003&#x27;,3,&#x27;bloqueada&#x27;,&#x27;2026-10-25 11:55:31&#x27;),
+(24,&#x27;8A6BEE8B&#x27;,23,&#x27;activa&#x27;,&#x27;2026-12-03 14:11:59&#x27;);
+
+DROP TABLE IF EXISTS `accesos`;
+CREATE TABLE `accesos` (
+  `id_acceso` int(11) NOT NULL AUTO_INCREMENT,
+  `uid_leido` varchar(20) NOT NULL,
+  `id_tarjeta` int(11) DEFAULT NULL,
+  `id_lector` int(11) NOT NULL,
+  `fecha_hora` timestamp NOT NULL DEFAULT current_timestamp(),
+  `resultado` enum(&#x27;permitido&#x27;,&#x27;denegado&#x27;) NOT NULL,
+  `motivo` varchar(60) DEFAULT NULL,
+  `nombre_usuario` varchar(64) DEFAULT NULL,
+  PRIMARY KEY (`id_acceso`),
+  KEY `fk_acceso_tarjeta` (`id_tarjeta`),
+  KEY `fk_acceso_lector` (`id_lector`),
+  KEY `idx_fecha` (`fecha_hora`),
+  KEY `idx_uid` (`uid_leido`),
+  CONSTRAINT `fk_acceso_lector` FOREIGN KEY (`id_lector`) REFERENCES `lectores` (`id_lector`),
+  CONSTRAINT `fk_acceso_tarjeta` FOREIGN KEY (`id_tarjeta`) REFERENCES `tarjetas` (`id_tarjeta`)
+) ENGINE=InnoDB AUTO_INCREMENT=193 DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci;
+
+INSERT INTO `accesos` (`id_acceso`,`uid_leido`,`id_tarjeta`,`id_lector`,`fecha_hora`,`resultado`,`motivo`,`nombre_usuario`) VALUES
+(1,&#x27;AAAA0001&#x27;,NULL,1,&#x27;2026-10-25 11:55:31&#x27;,&#x27;permitido&#x27;,&#x27;tarjeta activa&#x27;,&#x27;NO REGISTRADA&#x27;),
+(2,&#x27;BBBB0002&#x27;,NULL,1,&#x27;2026-10-25 11:55:31&#x27;,&#x27;permitido&#x27;,&#x27;tarjeta activa&#x27;,&#x27;USUARIO PRUEBA DOS&#x27;),
+(3,&#x27;CCCC0003&#x27;,3,1,&#x27;2026-10-25 11:55:31&#x27;,&#x27;denegado&#x27;,&#x27;tarjeta bloqueada&#x27;,&#x27;NO REGISTRADA&#x27;),
+(4,&#x27;ZZZZ9999&#x27;,NULL,1,&#x27;2026-10-25 11:55:31&#x27;,&#x27;denegado&#x27;,&#x27;tarjeta no registrada&#x27;,&#x27;NO REGISTRADA&#x27;),
+(155,&#x27;8A6BEE8B&#x27;,NULL,1,&#x27;2026-11-30 20:11:26&#x27;,&#x27;denegado&#x27;,&#x27;tarjeta no registrada&#x27;,&#x27;NO REGISTRADA&#x27;),
+(190,&#x27;8A6BEE8B&#x27;,24,1,&#x27;2026-12-10 13:14:43&#x27;,&#x27;permitido&#x27;,&#x27;tarjeta activa&#x27;,&#x27;RUTH CUY OPRESOR &#x27;),
+(191,&#x27;8A6BEE8B&#x27;,24,1,&#x27;2026-12-10 13:32:22&#x27;,&#x27;permitido&#x27;,&#x27;tarjeta activa&#x27;,&#x27;RUTH CUY OPRESOR &#x27;),
+(192,&#x27;8A6BEE8B&#x27;,24,1,&#x27;2026-12-10 13:32:47&#x27;,&#x27;permitido&#x27;,&#x27;tarjeta activa&#x27;,&#x27;RUTH CUY OPRESOR &#x27;);
+
+SET FOREIGN_KEY_CHECKS=1;
+</code></pre></section><section class='file-panel' id='panel-14'><div class='file-head'><div class='name'>CONFIGURACION.txt</div><button class='copy' data-target='panel-14'>Copiar</button></div><pre><code>CONFIGURACION DEL SISTEMA RFID - Proyecto para feria
+====================================================
+Actualizado: 08/12/2026
+Carpeta del proyecto: C:\Users\LENOVO\Desktop\Proyecto para feria
+
+
+1) ARDUINO
+----------
+Placa: Arduino UNO
+Puerto: COM3
+Baudios: 9600
+FQBN: arduino:avr:uno
+Core: arduino:avr 1.8.8
+Librerias: MFRC522 1.4.12, LiquidCrystal I2C 1.1.2, Servo 1.3.0
+Sketch: lector_rfid_servidor\lector_rfid_servidor.ino
+Ultima carga: 08/12/2026 (correcta, 47% de memoria)
+Confirmacion de arranque al abrir el puerto:
+  # Pantalla encontrada en 0x27
+  # MFRC522 version: 0x82
+  Acerque una tarjeta o llavero RFID...
+
+Conexiones RC522 -&gt; UNO:
+  SDA/SS -&gt; D10
+  SCK    -&gt; D13
+  MOSI   -&gt; D11
+  MISO   -&gt; D12
+  RST    -&gt; D9
+  3.3V   -&gt; 3.3V (NUNCA a 5V)
+  GND    -&gt; GND
+  IRQ    -&gt; sin conectar
+
+Hardware adicional:
+  LCD I2C -&gt; SDA A4, SCL A5 (direccion detectada automaticamente: 0x27)
+  LED verde D4 | LED rojo D5 | Servo D6 | Buzzer D7
+  Servo con capacitor de 470 uF / 16 V.
+
+Comportamiento del sketch:
+  - LCD muestra &quot;Esperando tarjeta...&quot; y cambia a ACEPTADA o RECHAZADA en el mismo instante en que enciende el LED.
+  - Acceso permitido: LED verde, servo abre a 160 grados, pitido corto, LCD ACEPTADA/nombre; sostiene 3 s y luego LCD BIENVENIDO/nombre.
+  - El nombre en LCD se limita a 16 caracteres; en el panel se registran usuarios de 4 a 16 caracteres.
+  - Acceso denegado: LED rojo + LCD RECHAZADA/motivo y pitido largo.
+  - Servo: reposo 80 grados, abierto 160 grados, INVERTIR_SERVO=false, paso 1 grado cada 12 ms.
+  - Usa PICC_WakeupA y evita repetir la misma UID durante 2500 ms.
+  - Ganancia del receptor: 33 dB (RxGain_avg). No subir a 48 dB: saturaba el RC522.
+  - Envia &quot;UID:XXXXXXXX&quot; al puente y espera hasta 2500 ms &quot;OK|nombre&quot; o &quot;NO|motivo&quot;.
+  - Si el puente no responde, usa la lista local {&quot;8A6BEE8B&quot;} como respaldo.
+
+Comandos para compilar y subir:
+  arduino-cli compile --fqbn arduino:avr:uno &quot;C:\Users\LENOVO\Desktop\Proyecto para feria\lector_rfid_servidor&quot;
+  arduino-cli compile --upload --fqbn arduino:avr:uno -p COM3 &quot;C:\Users\LENOVO\Desktop\Proyecto para feria\lector_rfid_servidor&quot;
+  Nota: usar &quot;compile --upload&quot; en un solo paso. El comando &quot;arduino-cli upload&quot; solo
+  puede fallar con &quot;Compiled sketch not found&quot;.
+
+No abrir el Monitor Serie mientras corre puente_servidor.py: el puerto COM3 queda ocupado.
+
+
+2) PUENTE (Python) Y BASE DE DATOS
+----------------------------------
+Script: puente_servidor.py
+Puerto serie: COM3 @ 9600
+BD principal: proyecto_acceso en <IP_TAILSCALE>:3306 (MariaDB remota por Tailscale)
+  Usuario: puente
+  Clave:   ********
+Respaldo automatico: 127.0.0.1:3306 (MySQL local de Laragon, root sin clave) si el remoto falla
+ID_LECTOR = 1 (&quot;Puerta principal&quot;)
+Logs: puente.log y puente_error.log
+Dependencias: pip install pyserial mysql-connector-python
+
+
+3) WEB (PHP)
+------------
+index.php y api_accesos.php:
+  host <IP_TAILSCALE> | db proyecto_acceso | usuario puente | clave ********
+  respaldo: 127.0.0.1 | root | sin clave
+Servida por Laragon/Apache en el puerto 80.
+C:\laragon\www\rfid es un junction a esta carpeta.
+Si el junction se perdiera, recrearlo (cmd como administrador):
+  mklink /J &quot;C:\laragon\www\rfid&quot; &quot;C:\Users\LENOVO\Desktop\Proyecto para feria&quot;
+
+
+4) URLs DEL PANEL
+-----------------
+Local:     http://localhost/rfid/index.php
+Wi-Fi:     http://10.36.237.111/rfid/index.php   (puede cambiar; ver con ipconfig)
+Ethernet:  http://192.168.28.56/rfid/index.php   (puede cambiar; ver con ipconfig)
+Tailscale: http://100.96.76.108/rfid/index.php   (IP local de esta laptop en Tailscale)
+
+
+5) INICIO Y PARADA
+------------------
+Iniciar:  iniciar_sistema.bat  -&gt; arranca Apache + puente y avisa si el remoto no responde.
+Detener:  detener_sistema.bat  -&gt; cierra el puente y libera COM3 (Apache sigue activo).
+Autostart: C:\Users\LENOVO\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\RFID_Feria.bat
+  llama a iniciar_sistema.bat al iniciar sesion. Para desactivarlo, borrar RFID_Feria.bat del Inicio.
+Respaldo local de BD: si Tailscale no esta disponible, abrir Laragon para que arranque MySQL local.
+
+
+6) DATOS ACTUALES (08/12/2026)
+------------------------------
+BD remota: 176 accesos.
+  Tarjeta 8A6BEE8B -&gt; id_tarjeta 12, usuario 12 &quot;RUTH CUY OPRESOR&quot;, activa, lector 1.
+BD local: 76 accesos.
+  Tarjeta 8A6BEE8B -&gt; &quot;TARJETA FERIA&quot;.
+Prueba de escritura remota: INSERT correcto + rollback (sin dejar datos falsos).
+Panel: responde HTTP 200.
+
+
+7) RESPALDOS
+------------
+Carpeta respaldos\ con copias fechadas. La mas reciente incluye configuracion, scripts,
+PHP, sketch y un MANIFIESTO.txt con el detalle.
+
+
+8) PROBLEMAS CONOCIDOS / SOLUCIONES
+-----------------------------------
+- RC522 clon reporta version 0x82 (no estandar) pero funciona; SELECT es inestable y el sketch reintenta.
+- Buzzer: (+) a D7, (-) a GND. LEDs con resistencia de 220-330 ohm.
+- LCD con bloques en la fila superior: ajustar el potenciometro de contraste.
+- &quot;programmer is not responding / not in sync: resp=0x00&quot;: revisar cortos o malas soldaduras.
+</code></pre></section></main></div><script>
+(function(){
+  var links=document.querySelectorAll('.file-link');
+  var panels=document.querySelectorAll('.file-panel');
+  function activar(id){
+    links.forEach(function(l){l.classList.toggle('active', l.dataset.target===id);});
+    panels.forEach(function(p){p.classList.toggle('active', p.id===id);});
+  }
+  links.forEach(function(l){
+    l.addEventListener('click', function(){
+      activar(l.dataset.target);
+      var m=document.querySelector('main'); if(m) m.scrollTop=0;
+    });
+  });
+  document.querySelectorAll('.copy').forEach(function(b){
+    b.addEventListener('click', function(){
+      var p=document.getElementById(b.dataset.target);
+      if(!p) return;
+      var code=p.querySelector('code');
+      navigator.clipboard.writeText(code.textContent).then(function(){
+        var t=b.textContent; b.textContent='Copiado'; setTimeout(function(){b.textContent=t;},1200);
+      });
+    });
+  });
+  if(panels.length){activar(panels[0].id);}
+})();
+</script></body></html>

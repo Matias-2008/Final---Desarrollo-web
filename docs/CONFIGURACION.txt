@@ -1,0 +1,119 @@
+CONFIGURACION DEL SISTEMA RFID - Proyecto para feria
+====================================================
+Actualizado: 08/12/2026
+Carpeta del proyecto: C:\Users\LENOVO\Desktop\Proyecto para feria
+
+
+1) ARDUINO
+----------
+Placa: Arduino UNO
+Puerto: COM3
+Baudios: 9600
+FQBN: arduino:avr:uno
+Core: arduino:avr 1.8.8
+Librerias: MFRC522 1.4.12, LiquidCrystal I2C 1.1.2, Servo 1.3.0
+Sketch: lector_rfid_servidor\lector_rfid_servidor.ino
+Ultima carga: 08/12/2026 (correcta, 47% de memoria)
+Confirmacion de arranque al abrir el puerto:
+  # Pantalla encontrada en 0x27
+  # MFRC522 version: 0x82
+  Acerque una tarjeta o llavero RFID...
+
+Conexiones RC522 -> UNO:
+  SDA/SS -> D10
+  SCK    -> D13
+  MOSI   -> D11
+  MISO   -> D12
+  RST    -> D9
+  3.3V   -> 3.3V (NUNCA a 5V)
+  GND    -> GND
+  IRQ    -> sin conectar
+
+Hardware adicional:
+  LCD I2C -> SDA A4, SCL A5 (direccion detectada automaticamente: 0x27)
+  LED verde D4 | LED rojo D5 | Servo D6 | Buzzer D7
+  Servo con capacitor de 470 uF / 16 V.
+
+Comportamiento del sketch:
+  - LCD muestra "Esperando tarjeta..." y cambia a ACEPTADA o RECHAZADA en el mismo instante en que enciende el LED.
+  - Acceso permitido: LED verde, servo abre a 160 grados, pitido corto, LCD ACEPTADA/nombre; sostiene 3 s y luego LCD BIENVENIDO/nombre.
+  - El nombre en LCD se limita a 16 caracteres; en el panel se registran usuarios de 4 a 16 caracteres.
+  - Acceso denegado: LED rojo + LCD RECHAZADA/motivo y pitido largo.
+  - Servo: reposo 80 grados, abierto 160 grados, INVERTIR_SERVO=false, paso 1 grado cada 12 ms.
+  - Usa PICC_WakeupA y evita repetir la misma UID durante 2500 ms.
+  - Ganancia del receptor: 33 dB (RxGain_avg). No subir a 48 dB: saturaba el RC522.
+  - Envia "UID:XXXXXXXX" al puente y espera hasta 2500 ms "OK|nombre" o "NO|motivo".
+  - Si el puente no responde, usa la lista local {"8A6BEE8B"} como respaldo.
+
+Comandos para compilar y subir:
+  arduino-cli compile --fqbn arduino:avr:uno "C:\Users\LENOVO\Desktop\Proyecto para feria\lector_rfid_servidor"
+  arduino-cli compile --upload --fqbn arduino:avr:uno -p COM3 "C:\Users\LENOVO\Desktop\Proyecto para feria\lector_rfid_servidor"
+  Nota: usar "compile --upload" en un solo paso. El comando "arduino-cli upload" solo
+  puede fallar con "Compiled sketch not found".
+
+No abrir el Monitor Serie mientras corre puente_servidor.py: el puerto COM3 queda ocupado.
+
+
+2) PUENTE (Python) Y BASE DE DATOS
+----------------------------------
+Script: puente_servidor.py
+Puerto serie: COM3 @ 9600
+BD principal: proyecto_acceso en <IP_TAILSCALE>:3306 (MariaDB remota por Tailscale)
+  Usuario: puente
+  Clave:   <CLAVE_BD>
+Respaldo automatico: 127.0.0.1:3306 (MySQL local de Laragon, root sin clave) si el remoto falla
+ID_LECTOR = 1 ("Puerta principal")
+Logs: puente.log y puente_error.log
+Dependencias: pip install pyserial mysql-connector-python
+
+
+3) WEB (PHP)
+------------
+index.php y api_accesos.php:
+  host <IP_TAILSCALE> | db proyecto_acceso | usuario puente | clave <CLAVE_BD>
+  respaldo: 127.0.0.1 | root | sin clave
+Servida por Laragon/Apache en el puerto 80.
+C:\laragon\www\rfid es un junction a esta carpeta.
+Si el junction se perdiera, recrearlo (cmd como administrador):
+  mklink /J "C:\laragon\www\rfid" "C:\Users\LENOVO\Desktop\Proyecto para feria"
+
+
+4) URLs DEL PANEL
+-----------------
+Local:     http://localhost/rfid/index.php
+Wi-Fi:     http://10.36.237.111/rfid/index.php   (puede cambiar; ver con ipconfig)
+Ethernet:  http://192.168.28.56/rfid/index.php   (puede cambiar; ver con ipconfig)
+Tailscale: http://100.96.76.108/rfid/index.php   (IP local de esta laptop en Tailscale)
+
+
+5) INICIO Y PARADA
+------------------
+Iniciar:  iniciar_sistema.bat  -> arranca Apache + puente y avisa si el remoto no responde.
+Detener:  detener_sistema.bat  -> cierra el puente y libera COM3 (Apache sigue activo).
+Autostart: C:\Users\LENOVO\AppData\Roaming\Microsoft\Windows\Start Menu\Programs\Startup\RFID_Feria.bat
+  llama a iniciar_sistema.bat al iniciar sesion. Para desactivarlo, borrar RFID_Feria.bat del Inicio.
+Respaldo local de BD: si Tailscale no esta disponible, abrir Laragon para que arranque MySQL local.
+
+
+6) DATOS ACTUALES (08/12/2026)
+------------------------------
+BD remota: 176 accesos.
+  Tarjeta 8A6BEE8B -> id_tarjeta 12, usuario 12 "RUTH CUY OPRESOR", activa, lector 1.
+BD local: 76 accesos.
+  Tarjeta 8A6BEE8B -> "TARJETA FERIA".
+Prueba de escritura remota: INSERT correcto + rollback (sin dejar datos falsos).
+Panel: responde HTTP 200.
+
+
+7) RESPALDOS
+------------
+Carpeta respaldos\ con copias fechadas. La mas reciente incluye configuracion, scripts,
+PHP, sketch y un MANIFIESTO.txt con el detalle.
+
+
+8) PROBLEMAS CONOCIDOS / SOLUCIONES
+-----------------------------------
+- RC522 clon reporta version 0x82 (no estandar) pero funciona; SELECT es inestable y el sketch reintenta.
+- Buzzer: (+) a D7, (-) a GND. LEDs con resistencia de 220-330 ohm.
+- LCD con bloques en la fila superior: ajustar el potenciometro de contraste.
+- "programmer is not responding / not in sync: resp=0x00": revisar cortos o malas soldaduras.

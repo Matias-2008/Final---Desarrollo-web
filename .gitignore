@@ -1,0 +1,19 @@
+# Secretos / configuracion local
+config.php
+secrets.py
+.env
+
+# Respaldos y dumps con datos
+respaldos/
+dump-*.sql
+
+# Logs y temporales
+*.log
+*.log.prev
+NUL
+__pycache__/
+*.pyc
+
+# Sistema
+.DS_Store
+Thumbs.db
